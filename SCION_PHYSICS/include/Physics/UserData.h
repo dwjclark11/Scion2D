@@ -50,6 +50,7 @@ struct ObjectData
 	std::uint32_t entityID{};
 	sol::protected_function onPreSolve{ sol::lua_nil };
 	sol::protected_function onPostSolve{ sol::lua_nil };
+	sol::protected_function onHit{ sol::lua_nil };
 	sol::object userData{ sol::lua_nil };
 
 	ObjectData() = default;

@@ -5,6 +5,7 @@
 #include <sol/sol.hpp>
 #include <glm/glm.hpp>
 #include <entt/entt.hpp>
+#include <vector>
 
 namespace Scion::Core::ECS
 {
@@ -57,6 +58,22 @@ struct PhysicsAttributes
 	/* Collision groups allow a certain group of objects to never collide (negative) or always collide (positive).
 	A group index of zero has no effect. Non-zero group filtering always wins against the mask bits. */
 	int16_t groupIndex{ 0 };
+	/* Capsule shape. The radius above is the cap radius, the half length is along local Y (pixels).
+	Capsules, polygons and chains are placed by position + offset, which is the body origin (no half size shift). */
+	bool bCapsule{ false };
+	float capsuleHalfLength{ 0.f };
+	/* Convex polygon (3 to 8 points) or chain points, in pixels relative to the body origin. */
+	std::vector<glm::vec2> points{};
+	/* Rounds the corners of a polygon (pixels). */
+	float cornerRadius{ 0.f };
+	/* Build a one sided chain from the points instead of a polygon. Chains need a static body. */
+	bool bChain{ false };
+	bool bChainLoop{ false };
+	/* Body damping, unitless. */
+	float linearDamping{ 0.f };
+	float angularDamping{ 0.f };
+	/* Initial body rotation in radians. */
+	float angle{ 0.f };
 	/* This is the user specified data for each body. */
 	Scion::Physics::ObjectData objectData{};
 };
@@ -70,8 +87,9 @@ class PhysicsComponent
 
 	void Init( Scion::Physics::PhysicsWorld& pPhysicsWorld, int windowWidth, int windowHeight );
 	const bool IsSensor() const;
-	Scion::Physics::ObjectData CastRay( const b2Vec2& point1, const b2Vec2& point2 ) const;
-	std::vector<Scion::Physics::ObjectData> BoxTrace( const b2Vec2& lowerBounds, const b2Vec2& upperBounds ) const;
+	Scion::Physics::ObjectData CastRay( const jade::b2d::Vec2& point1, const jade::b2d::Vec2& point2 ) const;
+	std::vector<Scion::Physics::ObjectData> BoxTrace( const jade::b2d::Vec2& lowerBounds,
+													  const jade::b2d::Vec2& upperBounds ) const;
 	Scion::Physics::ObjectData GetCurrentObjectData();
 
 	void SetFilterCategory( uint16_t category );
@@ -82,9 +100,33 @@ class PhysicsComponent
 	void SetGroupIndex();
 	void SetCurrentObjectData( const Scion::Physics::ObjectData& objectData );
 
+	/*
+	 * @brief Sets the Lua onPreSolve function on the live object data and turns on pre-solve events for the shape.
+	 * The function may return false to disable the contact for that step.
+	 */
+	void SetOnPreSolve( const sol::protected_function& func );
+
+	/*
+	 * @brief Sets the Lua onPostSolve function on the live object data. It is called after each step for
+	 * every touching contact. See Scion::Physics::ContactListener::WatchPostSolve.
+	 */
+	void SetOnPostSolve( const sol::protected_function& func );
+
+	/*
+	 * @brief Sets the Lua onHit function on the live object data. It is called for hits faster than the world
+	 * hit threshold with (other, approachSpeed, point, normal). The point is in world meters.
+	 */
+	void SetOnHit( const sol::protected_function& func );
+
 	bool UseFilters() const { return m_InitialAttribs.bUseFilters; }
 
-	inline b2Body* GetBody() { return m_pRigidBody.get(); }
+	/* Returns a non-owning handle. Check IsValid() on it, it is empty before Init or after the body is gone. */
+	inline jade::b2d::BodyRef GetBody() const
+	{
+		return m_pRigidBody ? jade::b2d::BodyRef{ m_pRigidBody->GetId() } : jade::b2d::BodyRef{};
+	}
+
+	inline jade::b2d::ShapeRef GetShape() const { return m_Shape; }
 	inline Scion::Physics::UserData* GetUserData() { return m_pUserData.get(); }
 
 	/* The attributes may have changed. we need to make a function that will refill the attributes */
@@ -95,7 +137,8 @@ class PhysicsComponent
 
   private:
 	std::shared_ptr<Scion::Physics::UserData> m_pUserData;
-	std::shared_ptr<b2Body> m_pRigidBody;
+	std::shared_ptr<jade::b2d::Body> m_pRigidBody;
+	jade::b2d::ShapeRef m_Shape;
 	PhysicsAttributes m_InitialAttribs;
 };
 } // namespace Scion::Core::ECS

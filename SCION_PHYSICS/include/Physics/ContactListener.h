@@ -1,51 +1,79 @@
 #pragma once
-#include "Box2DWrappers.h"
 #include "UserData.h"
+#include <jade/b2d/JadeBox2D.hpp>
+#include <vector>
 
 namespace Scion::Physics
 {
-class ContactListener : public b2ContactListener
+class World;
+
+/*
+ * ContactListener
+ * Box2D 3 reports contacts as events that are polled after the step, so this class is driven by the World
+ * instead of being registered with it. It keeps the ObjectData contact sets and the last begin contact pair.
+ * Touching shapes and sensor overlaps both count as contacts.
+ */
+class ContactListener
 {
   public:
-	/*
-	 * @brief Called when two fixtures begin to touch.
-	 * @param b2Contact*
-	 */
-	void BeginContact( b2Contact* contact ) override;
+	ContactListener() = default;
+	~ContactListener();
+
+	ContactListener( const ContactListener& ) = delete;
+	ContactListener& operator=( const ContactListener& ) = delete;
 
 	/*
-	 * @brief Called when two fixtures cease to touch.
-	 * @param b2Contact* contact
+	 * @brief Reads the begin and end events of the last step. End events are handled first, so a begin
+	 * in the same step is the pair that GetUserDataA and GetUserDataB return afterwards.
 	 */
-	void EndContact( b2Contact* contact ) override;
+	void ProcessEvents( jade::b2d::WorldRef world );
 
 	/*
-	 * @brief Allows you inspect a contact after the solver is finished. This is useful for inspecting impulses.
-	 * @brief Note: the contact manifold does not include time of impact impulses, which can be arbitrarily large if the
-	 * sub-step is small. Hence the impulse is provided explicitly in a separate data structure.
-	 * @brief Note: this is only called for contacts that are touching, solid, and awake.
+	 * @brief Called by the world for touching shapes that have pre-solve events enabled. This runs inside Step.
+	 * Calls the Lua onPreSolve functions. Returning false from Lua disables the contact for this step.
+	 * @brief Note: friction and restitution overrides are not supported in Box2D 3 and are ignored.
 	 */
-	void PostSolve( b2Contact* contact, const b2ContactImpulse* impulse ) override;
+	void PreSolve( jade::b2d::ShapeId shapeIdA, jade::b2d::ShapeId shapeIdB, jade::b2d::Manifold& manifold );
 
 	/*
-	 * @brief This is called after a contact is updated. This allows you to inspect a contact before it goes to the
-	 * solver. If you are careful, you can modify the contact manifold (e.g. disable contact). A copy of the old
-	 * manifold is provided so that you can detect changes.
-	 * @brief Note: this is called only for awake bodies.
-	 * @brief Note: this is called even when the number of contact points is zero. Note: this is not called for sensors.
-	 * @brief Note: if you set the number of contact points to zero, you will not get an EndContact callback.
-	 * However, you may get a BeginContact callback the next step.
+	 * @brief Ends every contact the body is part of. Must be called before the body's user data is destroyed.
 	 */
-	void PreSolve( b2Contact* contact, const b2Manifold* oldManifold ) override;
+	void DetachBody( jade::b2d::BodyRef body );
+
+	/*
+	 * @brief Box2D 3 has no PostSolve callback. Shapes registered here get their Lua onPostSolve function
+	 * called after each step, for every touching contact on an awake body, with the impulses of that step.
+	 */
+	void WatchPostSolve( jade::b2d::ShapeRef shape );
 
 	UserData* GetUserDataA() { return m_pUserDataA; }
 	UserData* GetUserDataB() { return m_pUserDataB; }
 
   private:
+	friend class World;
+
+	struct ActivePair
+	{
+		jade::b2d::ShapeId shapeIdA{};
+		jade::b2d::ShapeId shapeIdB{};
+		jade::b2d::BodyId bodyIdA{};
+		jade::b2d::BodyId bodyIdB{};
+		UserData* pUserDataA{ nullptr };
+		UserData* pUserDataB{ nullptr };
+	};
+
+	void BeginContact( jade::b2d::ShapeId shapeIdA, jade::b2d::ShapeId shapeIdB );
+	void EndContact( jade::b2d::ShapeId shapeIdA, jade::b2d::ShapeId shapeIdB );
+	void ReleasePair( const ActivePair& pair );
+	void RunPostSolve();
+	void RunHitEvents( jade::b2d::WorldRef world );
 	void SetUserContacts( UserData* a, UserData* b );
 
   private:
 	UserData* m_pUserDataA{ nullptr };
 	UserData* m_pUserDataB{ nullptr };
+	World* m_pWorld{ nullptr };
+	std::vector<ActivePair> m_ActivePairs;
+	std::vector<jade::b2d::ShapeId> m_PostSolveShapes;
 };
 } // namespace Scion::Physics

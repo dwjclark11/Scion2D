@@ -3,17 +3,27 @@ set(FETCHCONTENT_QUIET OFF)
 
 # Prefer static linking (avoids DLL issues)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-set(BOX2D_BUILD_TESTBED OFF CACHE BOOL "" FORCE)
 
-# 1. Declare the Box2D dependency
-FetchContent_Declare(
-  box2d
-  GIT_REPOSITORY https://github.com/erincatto/box2d.git
-  GIT_TAG        v2.4.2 # Or use a specific release tag like v2.4.1
-)
+# JadeBox2D wraps Box2D 3.2 and fetches Box2D itself.
+# Point SCION_JADE_B2D_SOURCE_DIR at a local checkout to use it, otherwise it is fetched from git.
+set(SCION_JADE_B2D_SOURCE_DIR "" CACHE PATH "Local JadeBox2D checkout. Leave empty to fetch it.")
+set(SCION_JADE_B2D_GIT_REPOSITORY "https://github.com/dwjclark11/JadeBox2D.git" CACHE STRING "JadeBox2D git repository")
+set(SCION_JADE_B2D_GIT_TAG "v1.0.0" CACHE STRING "JadeBox2D git tag, branch or commit")
 
-# 2. Make content available (downloads and adds to build)
-FetchContent_MakeAvailable(box2d)
+set(JADE_B2D_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(JADE_B2D_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(JADE_B2D_INSTALL OFF CACHE BOOL "" FORCE)
+
+if(SCION_JADE_B2D_SOURCE_DIR)
+  add_subdirectory(${SCION_JADE_B2D_SOURCE_DIR} ${CMAKE_BINARY_DIR}/_deps/jade_b2d-build)
+else()
+  FetchContent_Declare(
+    jade_b2d
+    GIT_REPOSITORY ${SCION_JADE_B2D_GIT_REPOSITORY}
+    GIT_TAG        ${SCION_JADE_B2D_GIT_TAG}
+  )
+  FetchContent_MakeAvailable(jade_b2d)
+endif()
 
 add_library(SCION_PHYSICS
     "src/Box2DWrappers.cpp"
@@ -22,6 +32,7 @@ add_library(SCION_PHYSICS
 	"src/PhysicsUtilities.cpp"
 	"src/BoxTraceCallback.cpp"
 	"src/RayCastCallback.cpp"
+	"src/World.cpp"
 )
 
 target_include_directories(
@@ -30,7 +41,7 @@ target_include_directories(
 target_link_libraries(SCION_PHYSICS
     PRIVATE SCION_LOGGER
 	PRIVATE SCION_UTILITIES
-    PUBLIC box2d
+    PUBLIC jade_b2d::jade_b2d
 )
 
 target_compile_options(

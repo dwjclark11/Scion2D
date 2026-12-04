@@ -2,25 +2,24 @@
 
 namespace Scion::Physics
 {
-RayCastCallback::RayCastCallback()
-	: m_pHitFixture{ nullptr }
-	, m_Point{}
-	, m_Normal{}
-	, m_Fraction{}
-	, m_bHit{ false }
+void RayCastCallback::Cast( jade::b2d::WorldRef world, const jade::b2d::Vec2& point1, const jade::b2d::Vec2& point2 )
 {
-}
+	m_bHit = false;
 
-float RayCastCallback::ReportFixture( b2Fixture* pFixture, const b2Vec2& point, const b2Vec2& normal, float fraction )
-{
+	const jade::b2d::Vec2 translation{ point2 - point1 };
+	if ( jade::b2d::LengthSquared( translation ) <= 0.f )
+		return;
+
+	const jade::b2d::QueryFilter filter{ .categoryBits = UINT64_MAX, .maskBits = UINT64_MAX };
+	const auto result{ world.CastRayClosest( point1, translation, filter ) };
+	if ( !result.hit )
+		return;
+
 	m_bHit = true;
-	m_pHitFixture = pFixture;
-	m_Point = point;
-	m_Normal = normal;
-	m_Fraction = fraction;
-
-	// return m_Fraction;
-	return 0.0f;
+	m_HitShape = jade::b2d::ShapeRef{ result.shapeId };
+	m_Point = result.point;
+	m_Normal = result.normal;
+	m_Fraction = result.fraction;
 }
 
 } // namespace Scion::Physics

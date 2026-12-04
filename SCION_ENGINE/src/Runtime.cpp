@@ -365,8 +365,8 @@ bool RuntimeApp::LoadRegistryContext()
 
 	if ( coreGlobals.IsPhysicsEnabled() )
 	{
-		auto& pPhysicsWorld =
-			mainRegistry.AddToContext( std::make_unique<b2World>( b2Vec2{ 0.f, coreGlobals.GetGravity() } ) );
+		auto& pPhysicsWorld = mainRegistry.AddToContext(
+			std::make_unique<Scion::Physics::World>( jade::b2d::Vec2{ 0.f, coreGlobals.GetGravity() } ) );
 
 		auto& pContactListener = mainRegistry.AddToContext( std::make_unique<Scion::Physics::ContactListener>() );
 		pPhysicsWorld->SetContactListener( pContactListener.get() );
@@ -466,7 +466,7 @@ bool RuntimeApp::LoadPhysics()
 bool RuntimeApp::LoadZip()
 {
 	auto& assetManager = MAIN_REGISTRY().GetAssetManager();
-	
+
 	const std::string zipAssetsPath{ fmt::format( "{}{}{}", "assets", PATH_SEPARATOR, "ScionAssets.zip" ) };
 
 	if ( !fs::exists( fs::path{ zipAssetsPath } ) )
@@ -678,10 +678,7 @@ void RuntimeApp::Update()
 	if ( coreGlobals.IsPhysicsEnabled() && !coreGlobals.IsPhysicsPaused() )
 	{
 		auto& pPhysicsWorld = mainRegistry.GetContext<Scion::Physics::PhysicsWorld>();
-		pPhysicsWorld->Step( Scion::Core::TARGET_FRAME_TIME_F,
-							 coreGlobals.GetVelocityIterations(),
-							 coreGlobals.GetPositionIterations() );
-		pPhysicsWorld->ClearForces();
+		pPhysicsWorld->Step( Scion::Core::TARGET_FRAME_TIME_F );
 
 		auto& dispatch = mainRegistry.GetContext<std::unique_ptr<Scion::Core::Events::EventDispatcher>>();
 

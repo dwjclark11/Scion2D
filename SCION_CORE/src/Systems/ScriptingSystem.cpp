@@ -10,6 +10,7 @@
 #include "Core/Scripting/RendererBindings.h"
 #include "Core/Scripting/UserDataBindings.h"
 #include "Core/Scripting/ContactListenerBind.h"
+#include "Core/Scripting/PhysicsWorldBind.h"
 #include "Core/Scripting/LuaFilesystemBindings.h"
 #include "Core/Scripting/ScriptingUtilities.h"
 
@@ -124,7 +125,7 @@ bool ScriptingSystem::LoadMainScript( const std::string& sMainLuaFile, Scion::Co
 bool ScriptingSystem::LoadMainScript( Scion::Core::ProjectInfo& projectInfo, Scion::Core::ECS::Registry& registry,
 									  sol::state& lua )
 {
-	
+
 	auto optScriptListPath = projectInfo.GetScriptListPath();
 	SCION_ASSERT( optScriptListPath && "Script List Path not setup correctly in project info." );
 	auto optContentPath = projectInfo.TryGetFolderPath( Scion::Core::EProjectFolderType::Content );
@@ -137,7 +138,7 @@ bool ScriptingSystem::LoadMainScript( Scion::Core::ProjectInfo& projectInfo, Sci
 		{
 			sol::state scriptLua;
 			auto result = scriptLua.safe_script_file( optScriptListPath->string() );
-			if (!result.valid())
+			if ( !result.valid() )
 			{
 				sol::error err = result;
 				throw err;
@@ -150,26 +151,26 @@ bool ScriptingSystem::LoadMainScript( Scion::Core::ProjectInfo& projectInfo, Sci
 				return false;
 			}
 
-			for (const auto& [_, script] : *scriptList)
+			for ( const auto& [ _, script ] : *scriptList )
 			{
 				try
 				{
 					fs::path scriptPath = *optContentPath / script.as<std::string>();
 					result = lua.safe_script_file( scriptPath.string() );
-					if (!result.valid())
+					if ( !result.valid() )
 					{
 						sol::error error = result;
 						throw error;
 					}
 				}
-				catch (const sol::error& error)
+				catch ( const sol::error& error )
 				{
 					SCION_ERROR( "Failed to load script: {}, Error: {}", script.as<std::string>(), error.what() );
 					return false;
 				}
 			}
 		}
-		catch (const sol::error& error)
+		catch ( const sol::error& error )
 		{
 			SCION_ERROR( "Error Loading script_list.lua: {}", error.what() );
 			return false;
@@ -442,6 +443,7 @@ void ScriptingSystem::RegisterLuaBindings( sol::state& lua, Scion::Core::ECS::Re
 	{
 		Scion::Core::Scripting::ContactListenerBinder::CreateLuaContactListener( lua, registry.GetRegistry() );
 		PhysicsComponent::CreatePhysicsLuaBind( lua, registry.GetRegistry() );
+		Scion::Core::Scripting::PhysicsWorldBinder::CreateLuaPhysicsWorldBind( lua, registry.GetRegistry() );
 	}
 }
 
@@ -536,8 +538,8 @@ void ScriptingSystem::RegisterLuaFunctions( sol::state& lua, Scion::Core::ECS::R
 	lua.set_function( "S2D_CollisionRenderingEnabled", [ & ] { return engine.RenderCollidersEnabled(); } );
 
 	// Animation Enable functions
-	lua.set_function("S2D_DisableAnimationRendering", [&] { engine.DisableAnimationRender(); });
-	lua.set_function("S2D_EnableAnimationRendering", [&] { engine.EnableAnimationRender(); });
+	lua.set_function( "S2D_DisableAnimationRendering", [ & ] { engine.DisableAnimationRender(); } );
+	lua.set_function( "S2D_EnableAnimationRendering", [ & ] { engine.EnableAnimationRender(); } );
 	lua.set_function( "S2D_AnimationRenderingEnabled", [ & ] { return engine.AnimationRenderEnabled(); } );
 
 	lua.set_function( "S2D_GetProjecPath", [ & ] { return engine.GetProjectPath(); } );
@@ -545,14 +547,16 @@ void ScriptingSystem::RegisterLuaFunctions( sol::state& lua, Scion::Core::ECS::R
 	lua.new_usertype<Scion::Utilities::RandomIntGenerator>(
 		"RandomInt",
 		sol::call_constructor,
-		sol::constructors<Scion::Utilities::RandomIntGenerator( uint32_t, uint32_t ), Scion::Utilities::RandomIntGenerator()>(),
+		sol::constructors<Scion::Utilities::RandomIntGenerator( uint32_t, uint32_t ),
+						  Scion::Utilities::RandomIntGenerator()>(),
 		"get_value",
 		&Scion::Utilities::RandomIntGenerator::GetValue );
 
 	lua.new_usertype<Scion::Utilities::RandomFloatGenerator>(
 		"RandomFloat",
 		sol::call_constructor,
-		sol::constructors<Scion::Utilities::RandomFloatGenerator( float, float ), Scion::Utilities::RandomFloatGenerator()>(),
+		sol::constructors<Scion::Utilities::RandomFloatGenerator( float, float ),
+						  Scion::Utilities::RandomFloatGenerator()>(),
 		"get_value",
 		&Scion::Utilities::RandomFloatGenerator::GetValue );
 

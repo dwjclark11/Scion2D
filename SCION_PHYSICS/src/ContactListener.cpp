@@ -1,191 +1,46 @@
 #include "Physics/ContactListener.h"
+#include "Physics/World.h"
 #include <Logger/Logger.h>
 
+#include <algorithm>
 #include <entt/entt.hpp>
 
 namespace Scion::Physics
 {
-
-void ContactListener::SetUserContacts( UserData* a, UserData* b )
-{
-	m_pUserDataA = a;
-	m_pUserDataB = b;
-}
-
-void ContactListener::BeginContact( b2Contact* contact )
-{
-	auto* fixtureA = contact->GetFixtureA();
-	auto* fixtureB = contact->GetFixtureB();
-
-	if ( !fixtureA || !fixtureB || !fixtureA->GetUserData().pointer || !fixtureB->GetUserData().pointer )
-	{
-		SetUserContacts( nullptr, nullptr );
-		return;
-	}
-
-	UserData* a_data = reinterpret_cast<UserData*>( fixtureA->GetUserData().pointer );
-	UserData* b_data = reinterpret_cast<UserData*>( fixtureB->GetUserData().pointer );
-
-	constexpr auto expectedType = entt::type_hash<ObjectData>::value();
-
-	if ( !a_data || !b_data || a_data->typeId != expectedType || b_data->typeId != expectedType )
-	{
-		SetUserContacts( nullptr, nullptr );
-		return;
-	}
-
-	try
-	{
-		auto* a_any = std::any_cast<ObjectData>( &a_data->userData );
-		auto* b_any = std::any_cast<ObjectData>( &b_data->userData );
-
-		a_any->AddContact( b_any );
-		b_any->AddContact( a_any );
-
-		SetUserContacts( a_data, b_data );
-	}
-	catch ( const std::bad_any_cast& ex )
-	{
-		SCION_ERROR( "Failed to cast user contacts: {}", ex.what() );
-		SetUserContacts( nullptr, nullptr );
-		// Eat this exception for now
-	}
-}
-
-void ContactListener::EndContact( b2Contact* contact )
-{
-	auto* fixtureA = contact->GetFixtureA();
-	auto* fixtureB = contact->GetFixtureB();
-
-	if ( !fixtureA || !fixtureB || !fixtureA->GetUserData().pointer || !fixtureB->GetUserData().pointer )
-	{
-		SetUserContacts( nullptr, nullptr );
-		return;
-	}
-
-	UserData* a_data = reinterpret_cast<UserData*>( fixtureA->GetUserData().pointer );
-	UserData* b_data = reinterpret_cast<UserData*>( fixtureB->GetUserData().pointer );
-
-	constexpr auto expectedType = entt::type_hash<ObjectData>::value();
-
-	if ( !a_data || !b_data || a_data->typeId != expectedType || b_data->typeId != expectedType )
-	{
-		SetUserContacts( nullptr, nullptr );
-		return;
-	}
-
-	try
-	{
-		auto* a_any = std::any_cast<ObjectData>( &a_data->userData );
-		auto* b_any = std::any_cast<ObjectData>( &b_data->userData );
-		if (!a_any && b_any)
-		{
-			b_any->ClearContacts();
-			SetUserContacts( nullptr, nullptr );
-			return;
-		}
-
-		if (a_any && !b_any)
-		{
-			a_any->ClearContacts();
-			SetUserContacts( nullptr, nullptr );
-			return;
-		}
-
-		a_any->RemoveContact( b_any );
-		b_any->RemoveContact( a_any );		
-	}
-	catch ( const std::bad_any_cast& ex )
-	{
-		SCION_ERROR( "Failed to cast user contacts: {}", ex.what() );
-		//  Eat this exception for now
-	}
-
-	SetUserContacts( nullptr, nullptr );
-}
-
-void ContactListener::PostSolve( b2Contact* contact, const b2ContactImpulse* impulse )
-{
-	auto* fixtureA = contact->GetFixtureA();
-	auto* fixtureB = contact->GetFixtureB();
-
-	if ( !fixtureA || !fixtureB || !fixtureA->GetUserData().pointer || !fixtureB->GetUserData().pointer )
-	{
-		return;
-	}
-
-	UserData* a_data = reinterpret_cast<UserData*>( fixtureA->GetUserData().pointer );
-	UserData* b_data = reinterpret_cast<UserData*>( fixtureB->GetUserData().pointer );
-
-	constexpr auto expectedType = entt::type_hash<ObjectData>::value();
-
-	if ( !a_data || !b_data || a_data->typeId != expectedType || b_data->typeId != expectedType )
-	{
-		return;
-	}
-
-	if ( !impulse )
-	{
-		return;
-	}
-
-	// Create impulseTable
-	ContactImpulseInfo contactInfo{};
-
-	for ( int i = 0; i < impulse->count; ++i )
-	{
-		contactInfo.normalImpulses.push_back( impulse->normalImpulses[ i ] );
-		contactInfo.tangentImpulses.push_back( impulse->tangentImpulses[ i ] );
-	}
-
-	contactInfo.count = impulse->count;
-
-	try
-	{
-		auto* a_any = std::any_cast<ObjectData>( &a_data->userData );
-		auto* b_any = std::any_cast<ObjectData>( &b_data->userData );
-
-		if ( a_any->onPostSolve.valid() )
-		{
-			// Dereference to pass by reference to Lua!
-			auto result = a_any->onPostSolve( *b_any, contactInfo );
-			if ( !result.valid() )
-			{
-				sol::error err = result;
-				SCION_ERROR( "Lua error in PostSolve: {}", err.what() );
-			}
-		}
-
-		if ( b_any->onPostSolve.valid() )
-		{
-			// Dereference to pass by reference to Lua!
-			auto result = b_any->onPostSolve( *a_any, contactInfo );
-			if ( !result.valid() )
-			{
-				sol::error err = result;
-				SCION_ERROR( "Lua error in PostSolve: {}", err.what() );
-			}
-		}
-	}
-	catch ( const std::bad_any_cast& ex )
-	{
-		SCION_ERROR( "Failed to cast user contacts in PostSolve: {}", ex.what() );
-	}
-}
-
 namespace
 {
+UserData* GetObjectUserData( jade::b2d::ShapeId shapeId )
+{
+	const jade::b2d::ShapeRef shape{ shapeId };
+	if ( !shape.IsValid() )
+		return nullptr;
+
+	auto* pUserData = shape.GetUserData<UserData>();
+	if ( !pUserData || pUserData->typeId != entt::type_hash<ObjectData>::value() )
+		return nullptr;
+
+	return pUserData;
+}
+
+ObjectData* GetObjectData( UserData* pUserData )
+{
+	return pUserData ? std::any_cast<ObjectData>( &pUserData->userData ) : nullptr;
+}
+
 // onPreSolve may return:
 //   - nothing / nil            -> contact proceeds unmodified
 //   - true / false             -> allow / disable the contact (original contract, unchanged)
-//   - a table                  -> { allowed = bool (default true), friction = number, restitution = number }
-//     any field left out keeps that property at whatever it already was for this contact.
-// Returns false if the contact was disabled (caller should stop -- no point applying the
-// other side's overrides to a contact that's no longer going to be solved).
-bool ApplyPreSolveResult( b2Contact* contact, const sol::protected_function_result& result )
+//   - a table                  -> { allowed = bool (default true) }
+//     friction and restitution fields are no longer applied, Box2D 3 mixes them per world, not per contact.
+// Returns false if the contact was disabled (caller should stop, the other side's result no longer matters).
+bool ApplyPreSolveResult( jade::b2d::Manifold& manifold, const sol::protected_function_result& result )
 {
 	if ( !result.valid() )
+	{
+		sol::error err = result;
+		SCION_ERROR( "Lua error in PreSolve: {}", err.what() );
 		return true;
+	}
 
 	sol::object retVal = result.get<sol::object>();
 
@@ -193,7 +48,7 @@ bool ApplyPreSolveResult( b2Contact* contact, const sol::protected_function_resu
 	{
 		if ( !retVal.as<bool>() )
 		{
-			contact->SetEnabled( false );
+			manifold.pointCount = 0;
 			return false;
 		}
 		return true;
@@ -205,63 +60,273 @@ bool ApplyPreSolveResult( b2Contact* contact, const sol::protected_function_resu
 
 		if ( !t.get_or( "allowed", true ) )
 		{
-			contact->SetEnabled( false );
+			manifold.pointCount = 0;
 			return false;
 		}
 
+		static bool bWarned{ false };
 		sol::optional<float> optFriction = t[ "friction" ];
-		if ( optFriction )
-			contact->SetFriction( *optFriction );
-
 		sol::optional<float> optRestitution = t[ "restitution" ];
-		if ( optRestitution )
-			contact->SetRestitution( *optRestitution );
+		if ( !bWarned && ( optFriction || optRestitution ) )
+		{
+			bWarned = true;
+			SCION_WARN(
+				"onPreSolve friction and restitution overrides are ignored. Box2D 3 has no per contact override." );
+		}
 	}
 
 	return true;
 }
 } // namespace
 
-void ContactListener::PreSolve( b2Contact* contact, const b2Manifold* oldManifold )
+ContactListener::~ContactListener()
 {
-	auto* fixtureA = contact->GetFixtureA();
-	auto* fixtureB = contact->GetFixtureB();
+	// The world must not keep a pointer to a listener that is gone
+	if ( m_pWorld )
+		m_pWorld->SetContactListener( nullptr );
+}
 
-	if ( !fixtureA || !fixtureB || !fixtureA->GetUserData().pointer || !fixtureB->GetUserData().pointer )
+void ContactListener::SetUserContacts( UserData* a, UserData* b )
+{
+	m_pUserDataA = a;
+	m_pUserDataB = b;
+}
+
+void ContactListener::ProcessEvents( jade::b2d::WorldRef world )
+{
+	const auto contactEvents = world.GetContactEvents();
+	const auto sensorEvents = world.GetSensorEvents();
+
+	for ( const auto& event : contactEvents.end )
+		EndContact( event.shapeIdA, event.shapeIdB );
+
+	for ( const auto& event : sensorEvents.end )
+		EndContact( event.sensorShapeId, event.visitorShapeId );
+
+	for ( const auto& event : contactEvents.begin )
+		BeginContact( event.shapeIdA, event.shapeIdB );
+
+	for ( const auto& event : sensorEvents.begin )
+		BeginContact( event.sensorShapeId, event.visitorShapeId );
+
+	RunHitEvents( world );
+	RunPostSolve();
+}
+
+void ContactListener::BeginContact( jade::b2d::ShapeId shapeIdA, jade::b2d::ShapeId shapeIdB )
+{
+	UserData* a_data = GetObjectUserData( shapeIdA );
+	UserData* b_data = GetObjectUserData( shapeIdB );
+
+	ObjectData* a_any = GetObjectData( a_data );
+	ObjectData* b_any = GetObjectData( b_data );
+
+	if ( !a_any || !b_any )
 	{
+		SetUserContacts( nullptr, nullptr );
 		return;
 	}
 
-	UserData* a_data = reinterpret_cast<UserData*>( fixtureA->GetUserData().pointer );
-	UserData* b_data = reinterpret_cast<UserData*>( fixtureB->GetUserData().pointer );
+	a_any->AddContact( b_any );
+	b_any->AddContact( a_any );
 
-	constexpr auto expectedType = entt::type_hash<ObjectData>::value();
+	SetUserContacts( a_data, b_data );
 
-	if ( !a_data || !b_data || a_data->typeId != expectedType || b_data->typeId != expectedType )
+	m_ActivePairs.push_back( ActivePair{ .shapeIdA = shapeIdA,
+										 .shapeIdB = shapeIdB,
+										 .bodyIdA = jade::b2d::ShapeRef{ shapeIdA }.GetBodyId(),
+										 .bodyIdB = jade::b2d::ShapeRef{ shapeIdB }.GetBodyId(),
+										 .pUserDataA = a_data,
+										 .pUserDataB = b_data } );
+}
+
+void ContactListener::EndContact( jade::b2d::ShapeId shapeIdA, jade::b2d::ShapeId shapeIdB )
+{
+	// The shapes may already be destroyed, so the pair is looked up by id and not through the shapes
+	auto pairItr = std::ranges::find_if( m_ActivePairs, [ & ]( const ActivePair& pair ) {
+		return ( pair.shapeIdA == shapeIdA && pair.shapeIdB == shapeIdB ) ||
+			   ( pair.shapeIdA == shapeIdB && pair.shapeIdB == shapeIdA );
+	} );
+
+	if ( pairItr == m_ActivePairs.end() )
 	{
+		SetUserContacts( nullptr, nullptr );
 		return;
 	}
+
+	const ActivePair pair{ *pairItr };
+	m_ActivePairs.erase( pairItr );
+	ReleasePair( pair );
+}
+
+void ContactListener::ReleasePair( const ActivePair& pair )
+{
+	ObjectData* a_any = GetObjectData( pair.pUserDataA );
+	ObjectData* b_any = GetObjectData( pair.pUserDataB );
+
+	if ( a_any && b_any )
+	{
+		a_any->RemoveContact( b_any );
+		b_any->RemoveContact( a_any );
+	}
+
+	SetUserContacts( nullptr, nullptr );
+}
+
+void ContactListener::DetachBody( jade::b2d::BodyRef body )
+{
+	const auto bodyId{ body.GetId() };
+
+	std::vector<ActivePair> released{};
+	std::erase_if( m_ActivePairs, [ & ]( const ActivePair& pair ) {
+		if ( pair.bodyIdA != bodyId && pair.bodyIdB != bodyId )
+			return false;
+
+		released.push_back( pair );
+		return true;
+	} );
+
+	for ( const auto& pair : released )
+		ReleasePair( pair );
+
+	std::erase_if( m_PostSolveShapes, [ & ]( jade::b2d::ShapeId shapeId ) {
+		const jade::b2d::ShapeRef shape{ shapeId };
+		return !shape.IsValid() || shape.GetBodyId() == bodyId;
+	} );
+}
+
+void ContactListener::WatchPostSolve( jade::b2d::ShapeRef shape )
+{
+	if ( !shape.IsValid() )
+		return;
+
+	if ( std::ranges::find( m_PostSolveShapes, shape.GetId() ) == m_PostSolveShapes.end() )
+		m_PostSolveShapes.push_back( shape.GetId() );
+}
+
+void ContactListener::RunHitEvents( jade::b2d::WorldRef world )
+{
+	const auto hits = world.GetContactEvents().hit;
+	if ( hits.empty() )
+		return;
+
+	// The event memory is only valid until the world changes, and Lua may change it
+	const std::vector<jade::b2d::ContactHitEvent> events{ hits.begin(), hits.end() };
+
+	for ( const auto& event : events )
+	{
+		for ( int side = 0; side < 2; ++side )
+		{
+			const auto selfId{ side == 0 ? event.shapeIdA : event.shapeIdB };
+			const auto otherId{ side == 0 ? event.shapeIdB : event.shapeIdA };
+
+			ObjectData* self = GetObjectData( GetObjectUserData( selfId ) );
+			ObjectData* other = GetObjectData( GetObjectUserData( otherId ) );
+
+			if ( !self || !other || !self->onHit.valid() )
+				continue;
+
+			// The normal points from A to B, hand each side the normal that points at the other one
+			const auto normal{ side == 0 ? event.normal : -event.normal };
+
+			// Plain tables so this module does not need the math library, point is in world meters
+			sol::state_view lua{ self->onHit.lua_state() };
+			auto point = lua.create_table_with( "x", event.point.x, "y", event.point.y );
+			auto direction = lua.create_table_with( "x", normal.x, "y", normal.y );
+
+			// The callback may destroy its own owner, so call a copy of the function
+			const sol::protected_function onHit{ self->onHit };
+			auto result = onHit( *other, event.approachSpeed, point, direction );
+			if ( !result.valid() )
+			{
+				sol::error err = result;
+				SCION_ERROR( "Lua error in OnHit: {}", err.what() );
+			}
+		}
+	}
+}
+
+void ContactListener::RunPostSolve()
+{
+	if ( m_PostSolveShapes.empty() )
+		return;
+
+	// Lua may create or destroy bodies, so work on a copy and look everything up again for each call
+	const auto watched{ m_PostSolveShapes };
+
+	for ( const auto shapeId : watched )
+	{
+		const jade::b2d::ShapeRef shape{ shapeId };
+		if ( !shape.IsValid() )
+			continue;
+
+		// A static shape is never awake itself, so a contact counts when either body is awake
+		const bool bSelfAwake{ jade::b2d::BodyRef{ shape.GetBodyId() }.IsAwake() };
+
+		for ( const auto& contact : shape.GetContacts() )
+		{
+			const auto otherId{ contact.shapeIdA == shapeId ? contact.shapeIdB : contact.shapeIdA };
+			if ( !bSelfAwake && !jade::b2d::BodyRef{ jade::b2d::ShapeRef{ otherId }.GetBodyId() }.IsAwake() )
+				continue;
+
+			ObjectData* a_any = GetObjectData( GetObjectUserData( shapeId ) );
+			ObjectData* b_any = GetObjectData( GetObjectUserData( otherId ) );
+
+			if ( !a_any || !b_any || !a_any->onPostSolve.valid() )
+				continue;
+
+			ContactImpulseInfo contactInfo{};
+			const auto& manifold{ contact.manifold };
+
+			for ( int i = 0; i < manifold.pointCount; ++i )
+			{
+				// The total is the impulse over every sub-step of the step, like the 2.4 impulse
+				contactInfo.normalImpulses.push_back( manifold.points[ i ].totalNormalImpulse );
+				contactInfo.tangentImpulses.push_back( manifold.points[ i ].tangentImpulse );
+			}
+
+			contactInfo.count = manifold.pointCount;
+
+			// Dereference to pass by reference to Lua!
+			// The callback may destroy its own owner, so call a copy of the function
+			const sol::protected_function onPostSolve{ a_any->onPostSolve };
+			auto result = onPostSolve( *b_any, contactInfo );
+			if ( !result.valid() )
+			{
+				sol::error err = result;
+				SCION_ERROR( "Lua error in PostSolve: {}", err.what() );
+			}
+		}
+	}
+}
+
+void ContactListener::PreSolve( jade::b2d::ShapeId shapeIdA, jade::b2d::ShapeId shapeIdB,
+								jade::b2d::Manifold& manifold )
+{
+	ObjectData* a_any = GetObjectData( GetObjectUserData( shapeIdA ) );
+	ObjectData* b_any = GetObjectData( GetObjectUserData( shapeIdB ) );
+
+	if ( !a_any || !b_any )
+		return;
 
 	try
 	{
-		auto* a_any = std::any_cast<ObjectData>( &a_data->userData );
-		auto* b_any = std::any_cast<ObjectData>( &b_data->userData );
-
 		if ( a_any->onPreSolve.valid() )
 		{
-			if ( !ApplyPreSolveResult( contact, a_any->onPreSolve( contact, b_any ) ) )
+			if ( !ApplyPreSolveResult( manifold, a_any->onPreSolve( sol::lua_nil, b_any ) ) )
 				return;
 		}
 
 		if ( b_any->onPreSolve.valid() )
 		{
-			if ( !ApplyPreSolveResult( contact, b_any->onPreSolve( contact, a_any ) ) )
+			if ( !ApplyPreSolveResult( manifold, b_any->onPreSolve( sol::lua_nil, a_any ) ) )
 				return;
 		}
 	}
-	catch ( const std::bad_any_cast& ex )
+	catch ( const std::exception& ex )
 	{
-		SCION_ERROR( "Failed to cast user contacts in PreSolve: {}", ex.what() );
+		// This runs inside Box2D's step and must not throw
+		SCION_ERROR( "Exception in PreSolve: {}", ex.what() );
 	}
 }
 

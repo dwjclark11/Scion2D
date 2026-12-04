@@ -1,6 +1,7 @@
 #include "Core/ECS/Components/PhysicsComponent.h"
 #include "Core/CoreUtilities/CoreEngineData.h"
 
+#include "Physics/ContactListener.h"
 #include "Physics/RayCastCallback.h"
 #include "Physics/BoxTraceCallback.h"
 
@@ -12,60 +13,187 @@ namespace Scion::Core::ECS
 {
 
 PhysicsComponent::PhysicsComponent( const PhysicsAttributes& physicsAttr )
-	: m_pRigidBody{ nullptr }
-	, m_pUserData{ nullptr }
+	: m_pUserData{ nullptr }
+	, m_pRigidBody{ nullptr }
+	, m_Shape{}
 	, m_InitialAttribs{ physicsAttr }
 {
 }
 
+namespace
+{
+jade::b2d::BodyType ToBodyType( RigidBodyType eType )
+{
+	switch ( eType )
+	{
+	case RigidBodyType::STATIC: return jade::b2d::BodyType::Static;
+	case RigidBodyType::KINEMATIC: return jade::b2d::BodyType::Kinematic;
+	case RigidBodyType::DYNAMIC: return jade::b2d::BodyType::Dynamic;
+	default: break;
+	}
+
+	return jade::b2d::BodyType::Static;
+}
+
+std::shared_ptr<UserData> MakeUserData( const ObjectData& objectData )
+{
+	auto pUserData = std::make_shared<UserData>();
+	pUserData->userData = objectData;
+	pUserData->typeId = entt::type_hash<ObjectData>::value();
+	return pUserData;
+}
+} // namespace
+
 void PhysicsComponent::Init( Scion::Physics::PhysicsWorld& pPhysicsWorld, int windowWidth, int windowHeight )
 {
-	if ( !pPhysicsWorld )
+	if ( !pPhysicsWorld || !pPhysicsWorld->IsValid() )
 	{
-		SCION_ERROR( "Failed to initialize the physics component - Physics world is nullptr!" );
+		SCION_ERROR( "Failed to initialize the physics component - Physics world is not valid!" );
 		return;
 	}
 
 	bool bCircle{ m_InitialAttribs.bCircle };
 
 	// Create the body def
-	b2BodyDef bodyDef{};
-	bodyDef.type = static_cast<b2BodyType>( m_InitialAttribs.eType );
+	auto bodyDef{ jade::b2d::BodyDef::Default() };
+	bodyDef.type = ToBodyType( m_InitialAttribs.eType );
 	auto PIXELS_TO_METERS = CoreEngineData::GetInstance().PixelsToMeters();
 
 	// Set the initial position of the body
-	bodyDef.position.Set(
+	bodyDef.position = jade::b2d::Vec2{
 		( m_InitialAttribs.position.x + m_InitialAttribs.offset.x - ( windowWidth * 0.5f ) +
 		  ( ( bCircle ? m_InitialAttribs.radius : m_InitialAttribs.boxSize.x ) * m_InitialAttribs.scale.x ) * 0.5f ) *
 			PIXELS_TO_METERS,
 		( m_InitialAttribs.position.y + m_InitialAttribs.offset.y - ( windowHeight * 0.5f ) +
 		  ( ( bCircle ? m_InitialAttribs.radius : m_InitialAttribs.boxSize.y ) * m_InitialAttribs.scale.y ) * 0.5f ) *
-			PIXELS_TO_METERS );
+			PIXELS_TO_METERS };
 
+	// Capsules, polygons and chains are placed by their body origin, there is no half size shift
+	const bool bCentered{ m_InitialAttribs.bCapsule || m_InitialAttribs.bChain || !m_InitialAttribs.points.empty() };
+	if ( bCentered )
+	{
+		bodyDef.position = jade::b2d::Vec2{
+			( m_InitialAttribs.position.x + m_InitialAttribs.offset.x - ( windowWidth * 0.5f ) ) * PIXELS_TO_METERS,
+			( m_InitialAttribs.position.y + m_InitialAttribs.offset.y - ( windowHeight * 0.5f ) ) * PIXELS_TO_METERS };
+	}
+
+	bodyDef.rotation = jade::b2d::Rot::FromAngle( m_InitialAttribs.angle );
+	bodyDef.linearDamping = m_InitialAttribs.linearDamping;
+	bodyDef.angularDamping = m_InitialAttribs.angularDamping;
+	bodyDef.isBullet = m_InitialAttribs.bIsBullet;
 	bodyDef.gravityScale = m_InitialAttribs.gravityScale;
-	bodyDef.fixedRotation = m_InitialAttribs.bFixedRotation;
+	bodyDef.motionLocks.angularZ = m_InitialAttribs.bFixedRotation;
 
 	// Create the Rigid Body
-	m_pRigidBody = Scion::Physics::MakeSharedBody( pPhysicsWorld->CreateBody( &bodyDef ) );
-
-	if ( !m_pRigidBody )
+	auto bodyResult = pPhysicsWorld->GetRef().CreateOwnedBody( bodyDef );
+	if ( !bodyResult )
 	{
-		SCION_ERROR( "Failed to create the rigid body" );
+		SCION_ERROR( "Failed to create the rigid body - {}", jade::b2d::ToString( bodyResult.error() ) );
 		return;
 	}
 
-	// Create the shape
-	b2PolygonShape polyShape;
-	b2CircleShape circleShape;
+	m_pRigidBody = Scion::Physics::MakeSharedBody( std::move( *bodyResult ) );
 
-	if ( bCircle )
+	// Create the user data
+	m_pUserData = MakeUserData( m_InitialAttribs.objectData );
+
+	// Create the shape def
+	auto shapeDef{ jade::b2d::ShapeDef::Default() };
+	shapeDef.userData = m_pUserData.get();
+	shapeDef.density = m_InitialAttribs.density;
+	shapeDef.material.friction = m_InitialAttribs.friction;
+	shapeDef.material.restitution = m_InitialAttribs.restitution;
+	shapeDef.isSensor = m_InitialAttribs.bIsSensor;
+	// Sensors only report shapes that have sensor events on, so every shape has them
+	shapeDef.enableSensorEvents = true;
+	shapeDef.enableContactEvents = true;
+	shapeDef.enableHitEvents = true;
+
+	if ( m_InitialAttribs.bUseFilters )
 	{
-		circleShape.m_radius = PIXELS_TO_METERS * m_InitialAttribs.radius * m_InitialAttribs.scale.x;
+		shapeDef.filter.categoryBits = m_InitialAttribs.filterCategory;
+		shapeDef.filter.maskBits = m_InitialAttribs.filterMask;
+		shapeDef.filter.groupIndex = m_InitialAttribs.groupIndex;
+	}
+
+	// Create the shape
+	jade::b2d::Result<jade::b2d::ShapeRef> shapeResult{ std::unexpected{ jade::b2d::Error::InvalidGeometry } };
+
+	std::vector<jade::b2d::Vec2> points{};
+	points.reserve( m_InitialAttribs.points.size() );
+	for ( const auto& point : m_InitialAttribs.points )
+	{
+		points.push_back( jade::b2d::Vec2{ point.x * m_InitialAttribs.scale.x * PIXELS_TO_METERS,
+										   point.y * m_InitialAttribs.scale.y * PIXELS_TO_METERS } );
+	}
+
+	if ( m_InitialAttribs.bChain )
+	{
+		const std::size_t minPoints{ m_InitialAttribs.bChainLoop ? 3u : 2u };
+		if ( points.size() < minPoints )
+		{
+			SCION_ERROR( "Failed to create the chain - not enough points." );
+			return;
+		}
+
+		// Open chains need ghost points past both ends, extend the first and last edge
+		const auto ghost1{ points.front() + ( points.front() - points[ 1 ] ) };
+		const auto ghost2{ points.back() + ( points.back() - points[ points.size() - 2 ] ) };
+		const jade::b2d::SurfaceMaterial material{ .friction = m_InitialAttribs.friction,
+												   .restitution = m_InitialAttribs.restitution };
+
+		jade::b2d::ChainDef chainDef{};
+		chainDef.userData = m_pUserData.get();
+		chainDef.points = points;
+		chainDef.ghost1 = ghost1;
+		chainDef.ghost2 = ghost2;
+		chainDef.materials = std::span<const jade::b2d::SurfaceMaterial>{ &material, 1 };
+		chainDef.filter = shapeDef.filter;
+		chainDef.isLoop = m_InitialAttribs.bChainLoop;
+		chainDef.enableSensorEvents = true;
+
+		auto chainResult = m_pRigidBody->CreateChain( chainDef );
+		if ( !chainResult )
+		{
+			SCION_ERROR( "Failed to create the chain - {}", jade::b2d::ToString( chainResult.error() ) );
+			return;
+		}
+
+		// The first segment stands in for the chain when a single shape is needed
+		const auto segments = chainResult->GetSegments();
+		if ( !segments.empty() )
+			m_Shape = segments.front();
+
+		return;
+	}
+
+	if ( m_InitialAttribs.bCapsule )
+	{
+		const auto halfLength{ PIXELS_TO_METERS * m_InitialAttribs.capsuleHalfLength * m_InitialAttribs.scale.y };
+		const jade::b2d::Capsule capsule{ .center1 = jade::b2d::Vec2{ 0.f, -halfLength },
+										  .center2 = jade::b2d::Vec2{ 0.f, halfLength },
+										  .radius =
+											  PIXELS_TO_METERS * m_InitialAttribs.radius * m_InitialAttribs.scale.x };
+		shapeResult = m_pRigidBody->CreateShape( shapeDef, capsule );
+	}
+	else if ( !points.empty() )
+	{
+		if ( auto polygon = jade::b2d::Polygon::FromPoints( points, PIXELS_TO_METERS * m_InitialAttribs.cornerRadius ) )
+			shapeResult = m_pRigidBody->CreateShape( shapeDef, *polygon );
+	}
+	else if ( bCircle )
+	{
+		const jade::b2d::Circle circle{
+			.center = {}, .radius = PIXELS_TO_METERS * m_InitialAttribs.radius * m_InitialAttribs.scale.x };
+		shapeResult = m_pRigidBody->CreateShape( shapeDef, circle );
 	}
 	else if ( m_InitialAttribs.bBoxShape )
 	{
-		polyShape.SetAsBox( PIXELS_TO_METERS * m_InitialAttribs.boxSize.x * m_InitialAttribs.scale.x * 0.5f,
-							PIXELS_TO_METERS * m_InitialAttribs.boxSize.y * m_InitialAttribs.scale.y * 0.5f );
+		const auto halfWidth = PIXELS_TO_METERS * m_InitialAttribs.boxSize.x * m_InitialAttribs.scale.x * 0.5f;
+		const auto halfHeight = PIXELS_TO_METERS * m_InitialAttribs.boxSize.y * m_InitialAttribs.scale.y * 0.5f;
+
+		if ( halfWidth > 0.f && halfHeight > 0.f )
+			shapeResult = m_pRigidBody->CreateShape( shapeDef, jade::b2d::Polygon::MakeBox( halfWidth, halfHeight ) );
 	}
 	else
 	{
@@ -75,40 +203,22 @@ void PhysicsComponent::Init( Scion::Physics::PhysicsWorld& pPhysicsWorld, int wi
 		auto halfWidth = PIXELS_TO_METERS * m_InitialAttribs.boxSize.x * m_InitialAttribs.scale.x * 0.5f;
 		auto halfHeight = PIXELS_TO_METERS * m_InitialAttribs.boxSize.y * m_InitialAttribs.scale.y * 0.5f;
 
-		b2Vec2 vertices[ 4 ];
+		const std::array<jade::b2d::Vec2, 4> vertices{ jade::b2d::Vec2{ 0.f, 0.f },
+													   jade::b2d::Vec2{ halfWidth, -halfHeight },
+													   jade::b2d::Vec2{ -halfWidth, -halfHeight },
+													   jade::b2d::Vec2{ 0.f, -halfHeight * 2.f } };
 
-		vertices[ 0 ].Set( 0.f, 0.f );
-		vertices[ 1 ].Set( halfWidth, -halfHeight );
-		vertices[ 2 ].Set( -halfWidth, -halfHeight );
-		vertices[ 3 ].Set( 0.f, -halfHeight * 2.f );
-
-		polyShape.Set( vertices, 4 );
+		if ( auto polygon = jade::b2d::Polygon::FromPoints( vertices ) )
+			shapeResult = m_pRigidBody->CreateShape( shapeDef, *polygon );
 	}
 
-	// Create the user data
-	m_pUserData = std::make_shared<UserData>();
-	m_pUserData->userData = m_InitialAttribs.objectData;
-	m_pUserData->typeId = entt::type_hash<ObjectData>::value();
-
-	// Create the fixture def
-	b2FixtureDef fixtureDef{};
-	if ( bCircle )
-		fixtureDef.shape = &circleShape;
-	else
-		fixtureDef.shape = &polyShape;
-
-	fixtureDef.density = m_InitialAttribs.density;
-	fixtureDef.friction = m_InitialAttribs.friction;
-	fixtureDef.restitution = m_InitialAttribs.restitution;
-	fixtureDef.restitutionThreshold = m_InitialAttribs.restitutionThreshold;
-	fixtureDef.isSensor = m_InitialAttribs.bIsSensor;
-	fixtureDef.userData.pointer = reinterpret_cast<uintptr_t>( m_pUserData.get() );
-
-	auto pFixture = m_pRigidBody->CreateFixture( &fixtureDef );
-	if ( !pFixture )
+	if ( !shapeResult )
 	{
-		SCION_ERROR( "Failed to create the rigid body fixture!" );
+		SCION_ERROR( "Failed to create the rigid body shape! {}", jade::b2d::ToString( shapeResult.error() ) );
+		return;
 	}
+
+	m_Shape = *shapeResult;
 }
 
 PhysicsComponent::PhysicsComponent()
@@ -118,29 +228,26 @@ PhysicsComponent::PhysicsComponent()
 
 const bool PhysicsComponent::IsSensor() const
 {
-	if ( !m_pRigidBody )
+	if ( !m_Shape.IsValid() )
 		return false;
 
-	return m_pRigidBody->GetFixtureList()->IsSensor();
+	return m_Shape.IsSensor();
 }
 
-Scion::Physics::ObjectData PhysicsComponent::CastRay( const b2Vec2& point1, const b2Vec2& point2 ) const
+Scion::Physics::ObjectData PhysicsComponent::CastRay( const jade::b2d::Vec2& point1,
+													  const jade::b2d::Vec2& point2 ) const
 {
-	if ( !m_pRigidBody )
+	const auto body = GetBody();
+	if ( !body.IsValid() )
 	{
 		return {};
 	}
-
-	// Get the world
-	auto* pWorld = m_pRigidBody->GetWorld();
-	if ( !pWorld )
-		return {};
 
 	RayCastCallback callback{};
 
 	auto& coreGlobals = CORE_GLOBALS();
 	const auto& M2P = coreGlobals.MetersToPixels();
-	
+
 	const auto& scaledWidth = coreGlobals.ScaledWidth();
 	const auto& scaledHeight = coreGlobals.ScaledHeight();
 
@@ -150,12 +257,11 @@ Scion::Physics::ObjectData PhysicsComponent::CastRay( const b2Vec2& point1, cons
 	auto bx = ( point2.x / M2P ) - scaledWidth * 0.5f;
 	auto by = ( point2.y / M2P ) - scaledHeight * 0.5f;
 
-	pWorld->RayCast( &callback, b2Vec2{ ax, ay }, b2Vec2{ bx, by } );
+	callback.Cast( jade::b2d::WorldRef{ body.GetWorldId() }, jade::b2d::Vec2{ ax, ay }, jade::b2d::Vec2{ bx, by } );
 
 	if ( callback.IsHit() )
 	{
-		auto& userData = callback.HitFixture()->GetUserData();
-		if ( UserData* pData = reinterpret_cast<UserData*>( userData.pointer ) )
+		if ( UserData* pData = callback.HitShape().GetUserData<UserData>() )
 		{
 			try
 			{
@@ -172,18 +278,14 @@ Scion::Physics::ObjectData PhysicsComponent::CastRay( const b2Vec2& point1, cons
 	return Scion::Physics::ObjectData{};
 }
 
-std::vector<Scion::Physics::ObjectData> PhysicsComponent::BoxTrace( const b2Vec2& lowerBounds,
-																   const b2Vec2& upperBounds ) const
+std::vector<Scion::Physics::ObjectData> PhysicsComponent::BoxTrace( const jade::b2d::Vec2& lowerBounds,
+																	const jade::b2d::Vec2& upperBounds ) const
 {
-	if ( !m_pRigidBody )
+	const auto body = GetBody();
+	if ( !body.IsValid() )
 	{
 		return {};
 	}
-
-	// Get the world
-	auto* pWorld = m_pRigidBody->GetWorld();
-	if ( !pWorld )
-		return {};
 
 	std::vector<Scion::Physics::ObjectData> objectDataVec{};
 
@@ -195,23 +297,24 @@ std::vector<Scion::Physics::ObjectData> PhysicsComponent::BoxTrace( const b2Vec2
 	const auto& scaledWidth = coreGlobals.ScaledWidth();
 	const auto& scaledHeight = coreGlobals.ScaledHeight();
 
-	b2AABB aabb{};
-	aabb.lowerBound =
-		b2Vec2{ ( lowerBounds.x / M2P ) - scaledWidth * 0.5f, ( lowerBounds.y / M2P ) - scaledHeight * 0.5f };
+	jade::b2d::AABB aabb{};
+	aabb.lower =
+		jade::b2d::Vec2{ ( lowerBounds.x / M2P ) - scaledWidth * 0.5f, ( lowerBounds.y / M2P ) - scaledHeight * 0.5f };
 
-	aabb.upperBound =
-		b2Vec2{ ( upperBounds.x / M2P ) - scaledWidth * 0.5f, ( upperBounds.y / M2P ) - scaledHeight * 0.5f };
+	aabb.upper =
+		jade::b2d::Vec2{ ( upperBounds.x / M2P ) - scaledWidth * 0.5f, ( upperBounds.y / M2P ) - scaledHeight * 0.5f };
 
-	pWorld->QueryAABB( &callback, aabb );
+	callback.Query( jade::b2d::WorldRef{ body.GetWorldId() }, aabb );
 
-	const auto& hitBodies = callback.GetBodies();
-	if ( hitBodies.empty() )
+	const auto& hitShapes = callback.GetShapes();
+	if ( hitShapes.empty() )
 		return objectDataVec;
 
-	for ( const auto pBody : hitBodies )
+	for ( const auto& hitShape : hitShapes )
 	{
-		auto& userData = pBody->GetFixtureList()->GetUserData();
-		UserData* pData = reinterpret_cast<UserData*>( userData.pointer );
+		UserData* pData = hitShape.GetUserData<UserData>();
+		if ( !pData )
+			continue;
 
 		try
 		{
@@ -231,18 +334,14 @@ Scion::Physics::ObjectData PhysicsComponent::GetCurrentObjectData()
 {
 	SCION_ASSERT( m_pRigidBody );
 
-	if ( !m_pRigidBody )
+	if ( !m_pRigidBody || !m_pUserData )
 	{
 		return {};
 	}
 
-	auto& userData = m_pRigidBody->GetFixtureList()->GetUserData();
-
-	UserData* pData = reinterpret_cast<UserData*>( userData.pointer );
-
 	try
 	{
-		auto objectData = std::any_cast<ObjectData>( pData->userData );
+		auto objectData = std::any_cast<ObjectData>( m_pUserData->userData );
 		return objectData;
 	}
 	catch ( const std::bad_any_cast& e )
@@ -255,21 +354,15 @@ Scion::Physics::ObjectData PhysicsComponent::GetCurrentObjectData()
 
 void PhysicsComponent::SetFilterCategory( uint16_t category )
 {
-	if ( !m_pRigidBody )
+	if ( !m_Shape.IsValid() )
 	{
 		m_InitialAttribs.filterCategory = category;
 		return;
 	}
 
-	auto pFixtureList = m_pRigidBody->GetFixtureList();
-	if ( !pFixtureList )
-	{
-		return;
-	}
-
-	b2Filter copyFilter{ pFixtureList->GetFilterData() };
+	auto copyFilter = m_Shape.GetFilter();
 	copyFilter.categoryBits = category;
-	pFixtureList->SetFilterData( copyFilter );
+	m_Shape.SetFilter( copyFilter );
 	m_InitialAttribs.filterCategory = category;
 }
 
@@ -280,21 +373,15 @@ void PhysicsComponent::SetFilterCategory()
 
 void PhysicsComponent::SetFilterMask( uint16_t mask )
 {
-	if ( !m_pRigidBody )
+	if ( !m_Shape.IsValid() )
 	{
 		m_InitialAttribs.filterMask = mask;
 		return;
 	}
 
-	auto pFixtureList = m_pRigidBody->GetFixtureList();
-	if ( !pFixtureList )
-	{
-		return;
-	}
-
-	b2Filter copyFilter{ pFixtureList->GetFilterData() };
+	auto copyFilter = m_Shape.GetFilter();
 	copyFilter.maskBits = mask;
-	pFixtureList->SetFilterData( copyFilter );
+	m_Shape.SetFilter( copyFilter );
 	m_InitialAttribs.filterMask = mask;
 }
 
@@ -305,21 +392,15 @@ void PhysicsComponent::SetFilterMask()
 
 void PhysicsComponent::SetGroupIndex( int16_t index )
 {
-	if ( !m_pRigidBody )
+	if ( !m_Shape.IsValid() )
 	{
 		m_InitialAttribs.groupIndex = index;
 		return;
 	}
 
-	auto pFixtureList = m_pRigidBody->GetFixtureList();
-	if ( !pFixtureList )
-	{
-		return;
-	}
-
-	b2Filter copyFilter{ pFixtureList->GetFilterData() };
+	auto copyFilter = m_Shape.GetFilter();
 	copyFilter.groupIndex = index;
-	pFixtureList->SetFilterData( copyFilter );
+	m_Shape.SetFilter( copyFilter );
 	m_InitialAttribs.groupIndex = index;
 }
 
@@ -336,17 +417,89 @@ void PhysicsComponent::SetCurrentObjectData( const Scion::Physics::ObjectData& o
 		return;
 	}
 
-	auto& userData = m_pRigidBody->GetFixtureList()->GetUserData();
-	UserData* pData = reinterpret_cast<UserData*>( userData.pointer );
-	if ( !pData )
+	if ( !m_pUserData )
 	{
-		SCION_ERROR( "Failed to set object data - fixture user data pointer is null" );
+		SCION_ERROR( "Failed to set object data - user data is null" );
 		return;
 	}
 
-	pData->userData = objectData;
+	// Assign in place, other objects keep pointers to this object data in their contact lists
+	if ( auto* pObjectData = std::any_cast<ObjectData>( &m_pUserData->userData ) )
+		*pObjectData = objectData;
+	else
+		m_pUserData->userData = objectData;
 }
 
+void PhysicsComponent::SetOnPreSolve( const sol::protected_function& func )
+{
+	if ( !m_pUserData )
+	{
+		SCION_ERROR( "Failed to set OnPreSolve - the physics component is not initialized." );
+		return;
+	}
+
+	auto* pObjectData = std::any_cast<ObjectData>( &m_pUserData->userData );
+	if ( !pObjectData )
+	{
+		SCION_ERROR( "Failed to set OnPreSolve - the user data is not object data." );
+		return;
+	}
+
+	pObjectData->onPreSolve = func;
+
+	if ( m_Shape.IsValid() )
+		m_Shape.EnablePreSolveEvents( true );
+
+	// Box2D 3.2 skips pre-solve for resting contacts that are recycled, so a callback that changes its answer needs
+	// fresh contacts
+	if ( const auto body = GetBody(); body.IsValid() )
+		body.EnableContactRecycling( false );
+}
+
+void PhysicsComponent::SetOnPostSolve( const sol::protected_function& func )
+{
+	if ( !m_pUserData )
+	{
+		SCION_ERROR( "Failed to set OnPostSolve - the physics component is not initialized." );
+		return;
+	}
+
+	auto* pObjectData = std::any_cast<ObjectData>( &m_pUserData->userData );
+	if ( !pObjectData )
+	{
+		SCION_ERROR( "Failed to set OnPostSolve - the user data is not object data." );
+		return;
+	}
+
+	pObjectData->onPostSolve = func;
+
+	if ( auto* pWorld = Scion::Physics::GetWorldFromBody( GetBody() ) )
+	{
+		if ( auto* pContactListener = pWorld->GetContactListener() )
+			pContactListener->WatchPostSolve( m_Shape );
+	}
+}
+
+void PhysicsComponent::SetOnHit( const sol::protected_function& func )
+{
+	if ( !m_pUserData )
+	{
+		SCION_ERROR( "Failed to set OnHit - the physics component is not initialized." );
+		return;
+	}
+
+	auto* pObjectData = std::any_cast<ObjectData>( &m_pUserData->userData );
+	if ( !pObjectData )
+	{
+		SCION_ERROR( "Failed to set OnHit - the user data is not object data." );
+		return;
+	}
+
+	pObjectData->onHit = func;
+
+	if ( m_Shape.IsValid() )
+		m_Shape.EnableHitEvents( true );
+}
 
 void PhysicsComponent::CreatePhysicsLuaBind( sol::state& lua, entt::registry& registry )
 {
@@ -385,9 +538,9 @@ void PhysicsComponent::CreatePhysicsLuaBind( sol::state& lua, entt::registry& re
 		"bCollider",
 		&ObjectData::bCollider,
 		"bTrigger",
-		&ObjectData::bIsFriendly,
-		"bIsFriendly",
 		&ObjectData::bTrigger,
+		"bIsFriendly",
+		&ObjectData::bIsFriendly,
 		"entityID",
 		&ObjectData::entityID,
 		"contactEntities", // This returns the vector directly. Use physics.contactEntites
@@ -494,106 +647,106 @@ void PhysicsComponent::CreatePhysicsLuaBind( sol::state& lua, entt::registry& re
 		"linearImpulse",
 		[]( PhysicsComponent& pc, const glm::vec2& impulse ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return;
 			}
 
-			body->ApplyLinearImpulse( b2Vec2{ impulse.x, impulse.y }, body->GetPosition(), true );
+			body.ApplyLinearImpulse( jade::b2d::Vec2{ impulse.x, impulse.y }, body.GetPosition(), true );
 		},
 		"angularImpulse",
 		[]( PhysicsComponent& pc, float impulse ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return;
 			}
 
-			body->ApplyAngularImpulse( impulse, true );
+			body.ApplyAngularImpulse( impulse, true );
 		},
 		"setLinearVelocity",
 		[]( PhysicsComponent& pc, const glm::vec2& velocity ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return;
 			}
 
-			body->SetLinearVelocity( b2Vec2{ velocity.x, velocity.y } );
+			body.SetLinearVelocity( jade::b2d::Vec2{ velocity.x, velocity.y } );
 		},
 		"getLinearVelocity",
 		[]( PhysicsComponent& pc ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return glm::vec2{ 0.f };
 			}
-			const auto& linearVelocity = body->GetLinearVelocity();
+			const auto linearVelocity = body.GetLinearVelocity();
 			return glm::vec2{ linearVelocity.x, linearVelocity.y };
 		},
 		"setAngularVelocity",
 		[]( PhysicsComponent& pc, float angularVelocity ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return;
 			}
 
-			body->SetAngularVelocity( angularVelocity );
+			body.SetAngularVelocity( angularVelocity );
 		},
 		"getAngularVelocity",
 		[]( PhysicsComponent& pc ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return 0.f;
 			}
 
-			return body->GetAngularVelocity();
+			return body.GetAngularVelocity();
 		},
 		"applyForceToCenter",
 		[]( PhysicsComponent& pc, const glm::vec2& force ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return;
 			}
 
-			body->ApplyForceToCenter( b2Vec2{ force.x, force.y }, true );
+			body.ApplyForceToCenter( jade::b2d::Vec2{ force.x, force.y }, true );
 		},
 		"setGravityScale",
 		[]( PhysicsComponent& pc, float gravityScale ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return;
 			}
 
-			body->SetGravityScale( gravityScale );
+			body.SetGravityScale( gravityScale );
 		},
 		"getGravityScale",
 		[]( PhysicsComponent& pc ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return 0.f;
 			}
 
-			return body->GetGravityScale();
+			return body.GetGravityScale();
 		},
 		"setTransform",
-		[]( PhysicsComponent& pc, const glm::vec2& position ) {
+		[]( PhysicsComponent& pc, const glm::vec2& position, sol::optional<float> angle ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return;
@@ -608,78 +761,84 @@ void PhysicsComponent::CreatePhysicsLuaBind( sol::state& lua, entt::registry& re
 			auto bx = ( position.x * p2m ) - scaleHalfWidth;
 			auto by = ( position.y * p2m ) - scaleHalfHeight;
 
-			body->SetTransform( b2Vec2{ bx, by }, 0.f );
+			// The angle is optional, in radians, and keeps the current rotation when it is left out
+			const auto rotation = angle ? jade::b2d::Rot::FromAngle( *angle ) : body.GetRotation();
+			body.SetTransform( jade::b2d::Vec2{ bx, by }, rotation );
+			body.SetAwake( true );
 		},
 		"getTransform",
 		[]( PhysicsComponent& pc ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return glm::vec2{ 0 };
 			}
 
-			b2Transform transform = body->GetTransform();
+			const auto transform = body.GetTransform();
 			return glm::vec2{ transform.p.x, transform.p.y };
 		},
 		"setBodyType",
 		[ & ]( PhysicsComponent& pc, RigidBodyType type ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return;
 			}
 
-			b2BodyType bodyType = b2_dynamicBody;
-
-			switch ( type )
-			{
-			case RigidBodyType::STATIC: bodyType = b2_staticBody; break;
-			case RigidBodyType::DYNAMIC: bodyType = b2_dynamicBody; break;
-			case RigidBodyType::KINEMATIC: bodyType = b2_kinematicBody; break;
-			default: break;
-			}
-
-			body->SetType( bodyType );
+			body.SetType( ToBodyType( type ) );
 		},
 		"setAsBullet",
 		[ & ]( PhysicsComponent& pc, bool bullet ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return;
 			}
-			body->SetBullet( bullet );
+			body.SetBullet( bullet );
 		},
 		"isBullet",
 		[ & ]( PhysicsComponent& pc ) {
 			auto body = pc.GetBody();
-			if ( !body )
+			if ( !body.IsValid() )
 			{
 				// TODO: Add Error
 				return false;
 			}
-			return body->IsBullet();
+			return body.IsBullet();
 		},
 		"setFilterCategory",
-		[]( PhysicsComponent& pc ) {
-			auto body = pc.GetBody();
-			if ( !body )
-			{
-				return;
-			}
+		[]( PhysicsComponent& pc, sol::optional<int> category ) {
+			if ( category )
+				pc.SetFilterCategory( static_cast<uint16_t>( *category ) );
+			else
+				pc.SetFilterCategory();
+		},
+		"setFilterMask",
+		[]( PhysicsComponent& pc, sol::optional<int> mask ) {
+			if ( mask )
+				pc.SetFilterMask( static_cast<uint16_t>( *mask ) );
+			else
+				pc.SetFilterMask();
+		},
+		"setGroupIndex",
+		[]( PhysicsComponent& pc, sol::optional<int> index ) {
+			if ( index )
+				pc.SetGroupIndex( static_cast<int16_t>( *index ) );
+			else
+				pc.SetGroupIndex();
 		},
 		"castRay",
 		[]( PhysicsComponent& pc, const glm::vec2& p1, const glm::vec2& p2, sol::this_state s ) {
-			auto objectData = pc.CastRay( b2Vec2{ p1.x, p1.y }, b2Vec2{ p2.x, p2.y } );
+			auto objectData = pc.CastRay( jade::b2d::Vec2{ p1.x, p1.y }, jade::b2d::Vec2{ p2.x, p2.y } );
 			return objectData.entityID == entt::null ? sol::lua_nil_t{} : sol::make_object( s, objectData );
 		},
 		"boxTrace",
 		[]( PhysicsComponent& pc, const glm::vec2& lowerBounds, const glm::vec2& upperBounds, sol::this_state s ) {
-			auto vecObjectData =
-				pc.BoxTrace( b2Vec2{ lowerBounds.x, lowerBounds.y }, b2Vec2{ upperBounds.x, upperBounds.y } );
+			auto vecObjectData = pc.BoxTrace( jade::b2d::Vec2{ lowerBounds.x, lowerBounds.y },
+											  jade::b2d::Vec2{ upperBounds.x, upperBounds.y } );
 			return vecObjectData.empty() ? sol::lua_nil_t{} : sol::make_object( s, vecObjectData );
 		},
 		"objectData",
@@ -692,9 +851,7 @@ void PhysicsComponent::CreatePhysicsLuaBind( sol::state& lua, entt::registry& re
 				return;
 			}
 
-			auto objectData = pc.GetCurrentObjectData();
-			objectData.onPreSolve = func;
-			pc.SetCurrentObjectData( objectData );
+			pc.SetOnPreSolve( func );
 		},
 		"setOnPostSolve",
 		[]( PhysicsComponent& pc, sol::protected_function func ) {
@@ -704,10 +861,17 @@ void PhysicsComponent::CreatePhysicsLuaBind( sol::state& lua, entt::registry& re
 				return;
 			}
 
-			auto objectData = pc.GetCurrentObjectData();
-			objectData.onPostSolve = func;
-			pc.SetCurrentObjectData( objectData );
-		}
-	);
+			pc.SetOnPostSolve( func );
+		},
+		"setOnHit",
+		[]( PhysicsComponent& pc, sol::protected_function func ) {
+			if ( !func.valid() )
+			{
+				SCION_WARN( "Failed to set OnHit. Function is not valid." );
+				return;
+			}
+
+			pc.SetOnHit( func );
+		} );
 }
 } // namespace Scion::Core::ECS

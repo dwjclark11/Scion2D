@@ -187,6 +187,7 @@ Check out these amazing open source projects that we are using in the engine. Ma
 -   **[SDL3_mixer](https://github.com/libsdl-org/SDL_mixer)** - An audio mixer that supports various file formats for Simple Directmedia Layer.
 -   **[Dear ImGui](https://github.com/ocornut/imgui)** - Immediate mode GUI for C++.
 -   **[Box2D](https://github.com/erincatto/box2d)** - 2D physics engine for games.
+-   **[JadeBox2D](https://github.com/dwjclark11/JadeBox2D)** - C++ wrapper for Box2D 3.2.
 -   **[GLM](https://github.com/g-truc/glm)** - Mathematics library for graphics software.
 -   **[RapidJSON](https://github.com/Tencent/rapidjson)** - Fast JSON parser and generator.
 -   **[sol2](https://github.com/ThePhD/sol2)** - C++ Lua binding library.

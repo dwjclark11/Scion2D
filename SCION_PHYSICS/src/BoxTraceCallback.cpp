@@ -2,10 +2,18 @@
 
 namespace Scion::Physics
 {
-bool BoxTraceCallback::ReportFixture( b2Fixture* pFixture )
+void BoxTraceCallback::Query( jade::b2d::WorldRef world, const jade::b2d::AABB& aabb )
 {
-	m_Bodies.push_back( pFixture->GetBody() );
+	m_Shapes.clear();
 
-	return true;
+	if ( !jade::b2d::IsValidAABB( aabb ) )
+		return;
+
+	const jade::b2d::QueryFilter filter{ .categoryBits = UINT64_MAX, .maskBits = UINT64_MAX };
+
+	world.OverlapAABB( aabb, filter, [ this ]( jade::b2d::ShapeId shapeId ) {
+		m_Shapes.emplace_back( shapeId );
+		return true;
+	} );
 }
 } // namespace Scion::Physics

@@ -65,8 +65,8 @@ void SceneDisplay::LoadScene()
 	const auto& canvas = pCurrentScene->GetCanvas();
 	auto& pCamera = runtimeRegistry.AddToContext( std::make_unique<Camera2D>( canvas.width, canvas.height ) );
 
-	auto& pPhysicsWorld =
-		runtimeRegistry.AddToContext( std::make_unique<b2World>( b2Vec2{ 0.f, CORE_GLOBALS().GetGravity() } ) );
+	auto& pPhysicsWorld = runtimeRegistry.AddToContext(
+		std::make_unique<Scion::Physics::World>( jade::b2d::Vec2{ 0.f, CORE_GLOBALS().GetGravity() } ) );
 
 	auto& pContactListener = runtimeRegistry.AddToContext( std::make_unique<Scion::Physics::ContactListener>() );
 	pPhysicsWorld->SetContactListener( pContactListener.get() );
@@ -91,6 +91,7 @@ void SceneDisplay::LoadScene()
 						 sol::lib::table,
 						 sol::lib::io,
 						 sol::lib::string,
+						 sol::lib::coroutine,
 						 sol::lib::package );
 
 	Scion::Core::Systems::ScriptingSystem::RegisterLuaBindings( *lua, runtimeRegistry );
@@ -382,8 +383,8 @@ void SceneDisplay::Draw()
 		}
 
 		ImGui::Image( (ImTextureID)(intptr_t)fb->GetTextureID(),
-					  //ImVec2{ static_cast<float>( fb->Width() ), static_cast<float>( fb->Height() ) },
-					  childSize,	
+					  // ImVec2{ static_cast<float>( fb->Width() ), static_cast<float>( fb->Height() ) },
+					  childSize,
 					  ImVec2{ 0.f, 1.f },
 					  ImVec2{ 1.f, 0.f } );
 
@@ -436,9 +437,7 @@ void SceneDisplay::Update()
 	if ( coreGlobals.IsPhysicsEnabled() )
 	{
 		auto& pPhysicsWorld = runtimeRegistry.GetContext<Scion::Physics::PhysicsWorld>();
-		pPhysicsWorld->Step(
-			TARGET_FRAME_TIME_F, coreGlobals.GetVelocityIterations(), coreGlobals.GetPositionIterations() );
-		pPhysicsWorld->ClearForces();
+		pPhysicsWorld->Step( TARGET_FRAME_TIME_F );
 
 		auto& dispatch = runtimeRegistry.GetContext<std::unique_ptr<Scion::Core::Events::EventDispatcher>>();
 

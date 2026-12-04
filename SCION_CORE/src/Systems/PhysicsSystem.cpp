@@ -29,19 +29,19 @@ void PhysicsSystem::Update( Scion::Core::ECS::Registry& registry )
 	for ( auto entity : boxView )
 	{
 		auto& physics = boxView.get<PhysicsComponent>( entity );
-		auto pRigidBody = physics.GetBody();
+		const auto rigidBody = physics.GetBody();
 
-		if ( !pRigidBody )
+		if ( !rigidBody.IsValid() )
 			continue;
 
 		// If the entity is static, we can skip it
-		if ( pRigidBody->GetType() == b2BodyType::b2_staticBody )
+		if ( rigidBody.GetType() == jade::b2d::BodyType::Static )
 			continue;
 
 		auto& transform = boxView.get<TransformComponent>( entity );
 		auto& boxCollider = boxView.get<BoxColliderComponent>( entity );
 
-		const auto& bodyPosition = pRigidBody->GetPosition();
+		const auto bodyPosition = rigidBody.GetPosition();
 
 		transform.position.x = ( hScaledWidth + bodyPosition.x ) * M2P -
 							   ( boxCollider.width * transform.scale.x ) * 0.5f - boxCollider.offset.x;
@@ -49,27 +49,27 @@ void PhysicsSystem::Update( Scion::Core::ECS::Registry& registry )
 		transform.position.y = ( hScaledHeight + bodyPosition.y ) * M2P -
 							   ( boxCollider.height * transform.scale.y ) * 0.5f - boxCollider.offset.y;
 
-		if ( !pRigidBody->IsFixedRotation() )
-			transform.rotation = glm::degrees( pRigidBody->GetAngle() );
+		if ( !rigidBody.GetMotionLocks().angularZ )
+			transform.rotation = glm::degrees( rigidBody.GetRotation().GetAngle() );
 	}
 
 	auto circleView = registry.GetRegistry().view<PhysicsComponent, TransformComponent, CircleColliderComponent>();
 	for ( auto entity : circleView )
 	{
 		auto& physics = circleView.get<PhysicsComponent>( entity );
-		auto pRigidBody = physics.GetBody();
+		const auto rigidBody = physics.GetBody();
 
-		if ( !pRigidBody )
+		if ( !rigidBody.IsValid() )
 			continue;
 
 		// If the entity is static, we can skip it
-		if ( pRigidBody->GetType() == b2BodyType::b2_staticBody )
+		if ( rigidBody.GetType() == jade::b2d::BodyType::Static )
 			continue;
 
 		auto& transform = circleView.get<TransformComponent>( entity );
 		auto& circleCollider = circleView.get<CircleColliderComponent>( entity );
 
-		const auto& bodyPosition = pRigidBody->GetPosition();
+		const auto bodyPosition = rigidBody.GetPosition();
 
 		transform.position.x = ( hScaledWidth + bodyPosition.x ) * M2P - ( circleCollider.radius * transform.scale.x ) -
 							   circleCollider.offset.x;
@@ -77,8 +77,8 @@ void PhysicsSystem::Update( Scion::Core::ECS::Registry& registry )
 		transform.position.y = ( hScaledHeight + bodyPosition.y ) * M2P -
 							   ( circleCollider.radius * transform.scale.y ) - circleCollider.offset.y;
 
-		if ( !pRigidBody->IsFixedRotation() )
-			transform.rotation = glm::degrees( pRigidBody->GetAngle() );
+		if ( !rigidBody.GetMotionLocks().angularZ )
+			transform.rotation = glm::degrees( rigidBody.GetRotation().GetAngle() );
 	}
 }
 } // namespace Scion::Core::Systems

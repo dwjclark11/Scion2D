@@ -95,3 +95,9 @@ endif()
 
 target_compile_options(
     SCION_CORE_EDITOR PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${CXX_COMPILE_FLAGS}>)
+
+if(MSVC)
+    set_source_files_properties(
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Scripting/PhysicsWorldBind.cpp
+        PROPERTIES COMPILE_OPTIONS "/bigobj")
+endif()

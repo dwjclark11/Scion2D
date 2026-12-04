@@ -59,8 +59,9 @@ void RenderShapeSystem::Update( Scion::Core::ECS::Registry& registry, Scion::Ren
 		{
 			continue;
 		}
-	
-		glm::mat4 model = Scion::Core::RSTModel( transform, boxCollider.width, boxCollider.height );
+
+		glm::mat4 model = Scion::Core::RSTModel(
+			transform, static_cast<float>( boxCollider.width ), static_cast<float>( boxCollider.height ) );
 
 		auto color = Color{ 255, 0, 0, 135 };
 		bool bUseIso{ false }; // We need another way to determine if we are using iso coords. The user might want to
