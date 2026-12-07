@@ -28,7 +28,7 @@ std::vector<std::string> ReadCommandLines( const std::string& sCommand )
 #ifdef _WIN32
 	std::unique_ptr<FILE, decltype( &_pclose )> pipe( _popen( sCommand.c_str(), "r" ), _pclose );
 #else
-	std::unique_ptr<FILE, decltype( &pclose )> pipe( popen( sCommand.c_str(), "r" ), pclose );
+	std::unique_ptr<FILE, int ( * )( FILE* )> pipe( popen( sCommand.c_str(), "r" ), pclose );
 #endif
 
 	if ( !pipe )
