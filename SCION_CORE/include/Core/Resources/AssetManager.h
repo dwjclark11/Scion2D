@@ -243,11 +243,11 @@ class AssetManager
 	void ReloadShader( const std::string& sShaderName );
 
   private:
-	std::unordered_map<std::string, std::unique_ptr<Scion::Rendering::Texture>> m_mapTextures{};
-	std::unordered_map<std::string, std::unique_ptr<Scion::Rendering::Shader>> m_mapShader{};
-	std::unordered_map<std::string, std::unique_ptr<Scion::Rendering::Font>> m_mapFonts{};
-	std::unordered_map<std::string, std::unique_ptr<Scion::Sounds::Audio>> m_mapAudio{};
-	std::unordered_map<std::string, std::unique_ptr<Scion::Core::Prefab>> m_mapPrefabs{};
+	std::unordered_map<std::string, std::unique_ptr<Scion::Rendering::Texture>> m_mapTextures;
+	std::unordered_map<std::string, std::unique_ptr<Scion::Rendering::Shader>> m_mapShader;
+	std::unordered_map<std::string, std::unique_ptr<Scion::Rendering::Font>> m_mapFonts;
+	std::unordered_map<std::string, std::unique_ptr<Scion::Sounds::Audio>> m_mapAudio;
+	std::unordered_map<std::string, std::unique_ptr<Scion::Core::Prefab>> m_mapPrefabs;
 
 	std::unordered_map<std::string, Cursor> m_mapCursors;
 

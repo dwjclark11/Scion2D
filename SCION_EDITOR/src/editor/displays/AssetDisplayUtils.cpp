@@ -170,7 +170,7 @@ class AssetModalCreator
 			}
 			else
 			{
-				ImGui::TextColored( ImVec4{ 1.f, 0.f, 0.f, 1.f }, sNameError.c_str() );
+				ImGui::TextColoredString( ImVec4{ 1.f, 0.f, 0.f, 1.f }, sNameError );
 			}
 
 			if ( eSelectedType == Scion::Core::EMapType::IsoGrid )
@@ -344,7 +344,7 @@ class AssetModalCreator
 			}
 			else
 			{
-				ImGui::TextColored( ImVec4{ 1.f, 0.f, 0.f, 1.f }, sNameError.c_str() );
+				ImGui::TextColoredString( ImVec4{ 1.f, 0.f, 0.f, 1.f }, sNameError );
 			}
 
 			// We always want to be able to cancel

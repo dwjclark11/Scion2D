@@ -77,7 +77,7 @@ void ColoredLabel( const std::string& label, const ImVec2& size, const ImVec4& c
 void OffsetTextX( const std::string& label, float position )
 {
 	ImGui::SetCursorPosX( position );
-	ImGui::Text( label.c_str() );
+	ImGui::TextString( label );
 }
 
 void AddSpaces( int numSpaces )
@@ -89,7 +89,7 @@ void AddSpaces( int numSpaces )
 
 void InlineLabel( const std::string& label, float spaceSize )
 {
-	ImGui::Text( label.c_str() );
+	ImGui::TextString( label );
 	ImGui::SameLine();
 	ImGui::SetCursorPosX( spaceSize );
 }
@@ -109,7 +109,7 @@ void DisabledButton( const char* label, ImVec2 size, const std::string& disabled
 	ImGui::Button( label, size );
 
 	if ( !disabledMsg.empty() )
-		ImGui::SetItemTooltip( disabledMsg.c_str() );
+		ImGui::SetItemTooltip( "%s", disabledMsg.c_str() );
 
 	ImGui::EndDisabled();
 }
@@ -129,7 +129,7 @@ void DisabledImageButton( const char* buttonId, ImTextureID textureID, ImVec2 si
 	ImGui::ImageButton( buttonId, textureID, size );
 
 	if ( !disabledMsg.empty() )
-		ImGui::SetItemTooltip( disabledMsg.c_str() );
+		ImGui::SetItemTooltip( "%s", disabledMsg.c_str() );
 
 	ImGui::EndDisabled();
 }

@@ -146,7 +146,7 @@ void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::SpriteComponent& 
 			{
 				sprite.width = 8.f;
 			}
-		
+
 			bChanged = true;
 		}
 
@@ -351,7 +351,7 @@ void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::PhysicsComponent&
 		ImGui::Separator();
 		ImGui::AddSpaces( 2 );
 
-		std::string sSelectedMaskBit{  };
+		std::string sSelectedMaskBit{};
 		FilterCategory eMaskCategory{ FilterCategory::NO_CATEGORY };
 
 		ImGui::InlineLabel( "masks" );
@@ -710,7 +710,8 @@ void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::Entity& entity,
 	ImGui::PopID();
 }
 
-void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::Entity& entity, Scion::Core::ECS::SpriteComponent& sprite )
+void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::Entity& entity,
+											 Scion::Core::ECS::SpriteComponent& sprite )
 {
 	DrawImGuiComponent( sprite );
 }
@@ -759,9 +760,9 @@ void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::Entity& entity,
 	ImGui::PushID( entt::type_hash<Identification>::value() );
 	if ( ImGui::TreeNodeEx( "", ImGuiTreeNodeFlags_DefaultOpen ) )
 	{
-		std::string sError{  };
+		std::string sError{};
 		std::string sNameBuffer{ identification.name };
-		
+
 		ImGui::InlineLabel( "name" );
 		if ( ImGui::InputText(
 				 "##_name", sNameBuffer.data(), sizeof( char ) * 255, ImGuiInputTextFlags_EnterReturnsTrue ) )
@@ -792,7 +793,7 @@ void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::Entity& entity,
 
 			if ( !sError.empty() )
 			{
-				ImGui::TextColored( ImVec4{ 1.f, 0.f, 0.f, 1.f }, sError.c_str() );
+				ImGui::TextColoredString( ImVec4{ 1.f, 0.f, 0.f, 1.f }, sError );
 			}
 		}
 

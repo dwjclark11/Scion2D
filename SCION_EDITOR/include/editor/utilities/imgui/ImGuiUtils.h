@@ -1,6 +1,7 @@
 #pragma once
 #include <imgui.h>
 #include <string>
+#include <utility>
 #include <fmt/format.h>
 
 constexpr ImVec4 LABEL_RED = ImVec4{ 0.92f, 0.18f, 0.05f, 1.0f };
@@ -80,7 +81,6 @@ void InlineLabel( const std::string& label, float spaceSize = 128.f );
  * @param size Button dimensions.
  */
 void ActiveButton( const char* label, ImVec2 size = TOOL_BUTTON_SIZE );
-
 
 /**
  * @brief Displays a disabled button with optional tooltip.
@@ -199,10 +199,33 @@ void ItemToolTip( const std::string_view tipMsg, Args&&... args )
 	}
 }
 
-template <typename... Args>
-void TextFormatted( const std::string_view text, Args&&... args )
+// Text is never treated as a printf format, safe for names that contain a percent sign
+inline void TextString( const std::string& sText )
 {
-	ImGui::TextUnformatted( fmt::vformat( text, fmt::make_format_args( args... ) ).c_str() );
+	ImGui::TextUnformatted( sText.c_str() );
+}
+
+inline void TextColoredString( const ImVec4& color, const std::string& sText )
+{
+	ImGui::TextColored( color, "%s", sText.c_str() );
+}
+
+inline void TextWrappedString( const std::string& sText )
+{
+	ImGui::TextWrapped( "%s", sText.c_str() );
+}
+
+// The format string is a compile time literal checked by fmt
+template <typename... Args>
+void TextFormatted( fmt::format_string<Args...> sFormat, Args&&... args )
+{
+	TextString( fmt::format( sFormat, std::forward<Args>( args )... ) );
+}
+
+template <typename... Args>
+void TextColoredFormatted( const ImVec4& color, fmt::format_string<Args...> sFormat, Args&&... args )
+{
+	TextColoredString( color, fmt::format( sFormat, std::forward<Args>( args )... ) );
 }
 
 } // namespace ImGui

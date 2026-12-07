@@ -15,7 +15,7 @@ std::string ExecCmdWithErrorOutput( const std::string& sCmd )
 	// Redirect stderr (2) to stdout (1) with "2>&1" so we capture both.
 	std::unique_ptr<FILE, decltype( &_pclose )> pipe( _popen( std::string{ sCmd + " 2>&1" }.c_str(), "r" ), _pclose );
 #else
-	std::unique_ptr<FILE, decltype( &pclose )> pipe( popen( std::string{ sCmd + " 2>&1" }.c_str(), "r" ), pclose );
+	std::unique_ptr<FILE, int ( * )( FILE* )> pipe( popen( std::string{ sCmd + " 2>&1" }.c_str(), "r" ), pclose );
 #endif
 
 	if ( !pipe )

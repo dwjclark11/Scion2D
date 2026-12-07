@@ -240,9 +240,11 @@ void PackageGameDisplay::Draw()
 			if ( auto pFont = ImGui::GetFont( "roboto-bold-24" ) )
 			{
 				ImGui::PushFont( pFont );
-				ImGui::TextColored(
-					m_bPackageHasErrors ? ImVec4{ 1.f, 0.f, 0.f, 1.f } : ImVec4{ 0.f, 1.f, 0.f, 1.f },
-					fmt::format( "{}%% - {}", packageProgress.percent, packageProgress.sMessage ).c_str() );
+				ImGui::TextColoredFormatted( m_bPackageHasErrors ? ImVec4{ 1.f, 0.f, 0.f, 1.f }
+																 : ImVec4{ 0.f, 1.f, 0.f, 1.f },
+											 "{}% - {}",
+											 packageProgress.percent,
+											 packageProgress.sMessage );
 				ImGui::PopFont();
 			}
 		}

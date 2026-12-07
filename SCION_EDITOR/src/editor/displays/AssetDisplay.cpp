@@ -138,7 +138,7 @@ bool AssetDisplay::DoRenameAsset( const std::string& sOldName, const std::string
 	{
 		return SCENE_MANAGER().ChangeSceneName( sOldName, sNewName );
 	}
-	
+
 	return ASSET_MANAGER().ChangeAssetName( sOldName, sNewName, m_eSelectedType );
 }
 
@@ -165,14 +165,13 @@ void AssetDisplay::CheckRename( const std::string& sCheckName ) const
 	}
 
 	if ( bHasAsset )
-		ImGui::TextColored( ImVec4{ 1.f, 0.f, 0.f, 1.f },
-							fmt::format( "Asset name [{}] already exists!", sCheckName ).c_str() );
+		ImGui::TextColoredFormatted( ImVec4{ 1.f, 0.f, 0.f, 1.f }, "Asset name [{}] already exists!", sCheckName );
 }
 
 void AssetDisplay::OpenAssetContext( const std::string& sAssetName )
 {
 	DrawSoundContext( sAssetName );
-	
+
 	ImGui::SeparatorText( "Edit" );
 	if ( ImGui::Selectable( ICON_FA_PEN " Rename" ) )
 	{
@@ -339,7 +338,7 @@ void AssetDisplay::DrawSelectedAssets()
 	if ( assetNames.empty() )
 		return;
 
-	const float avail = ImGui::GetContentRegionAvail().x; 
+	const float avail = ImGui::GetContentRegionAvail().x;
 	const ImGuiStyle& style = ImGui::GetStyle();
 
 	// one cell = image width + left/right cell padding
@@ -362,7 +361,7 @@ void AssetDisplay::DrawSelectedAssets()
 		for ( int c = 0; c < numCols; ++c )
 			ImGui::TableSetupColumn( nullptr, ImGuiTableColumnFlags_WidthFixed, cellW );
 
-		for (auto assetItr = assetNames.begin(); assetItr != assetNames.end(); ++assetItr, ++id)
+		for ( auto assetItr = assetNames.begin(); assetItr != assetNames.end(); ++assetItr, ++id )
 		{
 			ImGui::TableNextColumn();
 			ImGui::PushID( k++ );
@@ -401,7 +400,7 @@ void AssetDisplay::DrawSelectedAssets()
 				if ( textureID == 0 )
 				{
 					ImGui::PopID();
-					continue; 
+					continue;
 				}
 
 				ImGui::ImageButton(
@@ -431,7 +430,7 @@ void AssetDisplay::DrawSelectedAssets()
 
 			if ( !m_bRename || !bSelectedAsset )
 			{
-				ImGui::TextWrapped( sAssetName );
+				ImGui::TextWrappedString( sAssetName );
 			}
 
 			if ( m_bRename && bSelectedAsset )

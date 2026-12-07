@@ -203,7 +203,7 @@ void ContentDisplay::Draw()
 				}
 
 				ImGui::SetNextItemWidth( 80.f );
-				ImGui::TextWrapped( filenameStr.c_str() );
+				ImGui::TextWrappedString( filenameStr );
 
 				if ( !ImGui::IsPopupOpen( "", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel ) && bItemPop )
 				{
@@ -626,7 +626,7 @@ void ContentDisplay::OpenCreateFolderPopup()
 
 		if ( !errorText.empty() )
 		{
-			ImGui::TextColored( ImVec4{ 1.f, 0.f, 0.f, 1.f }, errorText.c_str() );
+			ImGui::TextColoredString( ImVec4{ 1.f, 0.f, 0.f, 1.f }, errorText );
 		}
 
 		ImGui::EndPopup();
@@ -716,7 +716,7 @@ void ContentDisplay::OpenCreateLuaClassPopup()
 
 		if ( !errorText.empty() )
 		{
-			ImGui::TextColored( ImVec4{ 1.f, 0.f, 0.f, 1.f }, errorText.c_str() );
+			ImGui::TextColoredString( ImVec4{ 1.f, 0.f, 0.f, 1.f }, errorText );
 		}
 
 		ImGui::EndPopup();
@@ -831,7 +831,7 @@ void ContentDisplay::OpenCreateLuaStateClassPopup()
 
 		if ( !errorText.empty() )
 		{
-			ImGui::TextColored( ImVec4{ 1.f, 0.f, 0.f, 1.f }, errorText.c_str() );
+			ImGui::TextColoredString( ImVec4{ 1.f, 0.f, 0.f, 1.f }, errorText );
 		}
 
 		ImGui::EndPopup();
@@ -908,7 +908,7 @@ void ContentDisplay::OpenCreateLuaTablePopup()
 
 		if ( !errorText.empty() )
 		{
-			ImGui::TextColored( ImVec4{ 1.f, 0.f, 0.f, 1.f }, errorText.c_str() );
+			ImGui::TextColoredString( ImVec4{ 1.f, 0.f, 0.f, 1.f }, errorText );
 		}
 
 		ImGui::EndPopup();
@@ -984,7 +984,7 @@ void ContentDisplay::OpenCreateEmptyLuaFilePopup()
 
 		if ( !errorText.empty() )
 		{
-			ImGui::TextColored( ImVec4{ 1.f, 0.f, 0.f, 1.f }, errorText.c_str() );
+			ImGui::TextColoredString( ImVec4{ 1.f, 0.f, 0.f, 1.f }, errorText );
 		}
 
 		ImGui::EndPopup();

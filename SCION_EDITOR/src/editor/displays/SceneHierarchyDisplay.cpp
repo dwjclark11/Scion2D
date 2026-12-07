@@ -55,7 +55,7 @@ bool SceneHierarchyDisplay::OpenTreeNode( Scion::Core::ECS::Entity& entity )
 		nodeFlags |= ImGuiTreeNodeFlags_Selected;
 
 	bool bTreeNodeOpen{ false };
-	
+
 	bTreeNodeOpen = ImGui::TreeNodeEx( fmt::format( "{} {}", ICON_FA_CUBE, name ).c_str(), nodeFlags );
 	auto pCurrentScene = SCENE_MANAGER().GetCurrentScene();
 
@@ -70,7 +70,7 @@ bool SceneHierarchyDisplay::OpenTreeNode( Scion::Core::ECS::Entity& entity )
 	if ( ImGui::BeginDragDropSource() )
 	{
 		ImGui::SetDragDropPayload( "SceneHierarchy", &( entity.GetHandle() ), sizeof( entity.GetHandle() ) );
-		ImGui::Text( entity.GetName().c_str() );
+		ImGui::TextString( entity.GetName() );
 		ImGui::EndDragDropSource();
 	}
 
@@ -120,7 +120,6 @@ void SceneHierarchyDisplay::AddComponent( Scion::Core::ECS::Entity& entity, bool
 		if ( !m_ComponentList.has_value() )
 			m_ComponentList = BuildComponentList();
 
-
 		entt::id_type chosen =
 			DrawComponentPicker( "##add_component_combo", *m_ComponentList, sSearchBuf, sSelectedName );
 		if ( chosen != 0 )
@@ -139,9 +138,9 @@ void SceneHierarchyDisplay::AddComponent( Scion::Core::ECS::Entity& entity, bool
 
 		if ( bError )
 		{
-			ImGui::TextColored(
-				ImVec4{ 1.f, 0.f, 0.f, 1.f },
-				fmt::format( "Game Object already has [{}] - Please make another selection.", sSelectedName ).c_str() );
+			ImGui::TextColoredFormatted( ImVec4{ 1.f, 0.f, 0.f, 1.f },
+										 "Game Object already has [{}] - Please make another selection.",
+										 sSelectedName );
 		}
 
 		if ( ImGui::Button( "Ok" ) && !bError )
@@ -279,7 +278,7 @@ void SceneHierarchyDisplay::DrawPlayerStart()
 	{
 		std::string sPlayerStartCharacter{ pCurrentScene->GetPlayerStart().GetCharacterName() };
 		ImGui::SetCursorPosX( 225.f );
-		ImGui::TextColored( ImVec4{ 0.7f, 0.7f, 0.7f, 1.f }, sPlayerStartCharacter.c_str() );
+		ImGui::TextColoredString( ImVec4{ 0.7f, 0.7f, 0.7f, 1.f }, sPlayerStartCharacter );
 	}
 }
 
@@ -499,7 +498,7 @@ void SceneHierarchyDisplay::DrawFolder( SceneFolder& folder, SceneObject* pCurre
 	if ( !bRenamingFolder && ImGui::BeginDragDropSource() )
 	{
 		ImGui::SetDragDropPayload( "SceneFolder", &folder.id, sizeof( folder.id ) );
-		ImGui::Text( folder.sName.c_str() );
+		ImGui::TextString( folder.sName );
 		ImGui::EndDragDropSource();
 	}
 
@@ -687,7 +686,7 @@ void SceneHierarchyDisplay::OpenContext( SceneObject* pCurrentScene )
 				if ( ImGui::Selectable( "Create Prefab" ) )
 				{
 					auto newPrefab = Scion::Core::PrefabCreator::CreatePrefab( Scion::Core::EPrefabType::Character,
-																			  *m_pSelectedEntity );
+																			   *m_pSelectedEntity );
 					ASSET_MANAGER().AddPrefab( m_pSelectedEntity->GetName() + "_pfab", std::move( newPrefab ) );
 				}
 			}
@@ -798,7 +797,6 @@ void SceneHierarchyDisplay::Draw()
 
 		DrawFolder( folder, pCurrentScene );
 	}
-
 
 	auto& registry = pCurrentScene->GetRegistry();
 	auto sceneEntities = registry.GetRegistry().view<entt::entity>( entt::exclude<TileComponent, ScriptComponent> );

@@ -46,7 +46,6 @@
 
 using namespace Scion::Windowing::Inputs;
 
-
 #include "Logger/Logger.h"
 #include <imgui.h>
 
@@ -103,7 +102,7 @@ void TilemapDisplay::RenderTilemap()
 				else
 				{
 					Scion::Core::ECS::Entity checkedEntity{ pCurrentScene->GetRegistryPtr(),
-														   static_cast<entt::entity>( id ) };
+															static_cast<entt::entity>( id ) };
 					if ( checkedEntity.HasComponent<Scion::Core::ECS::TileComponent>() )
 					{
 						id = entt::null;
@@ -491,13 +490,13 @@ void TilemapDisplay::DrawToolbar()
 	if ( auto pActiveTool = TOOL_MANAGER().GetActiveTool() )
 	{
 		const auto& gridCoords = pActiveTool->GetGridCoords();
-		ImGui::TextColored( ImVec4{ 0.7f, 1.f, 7.f, 1.f },
-							fmt::format( "Grid Coords [ x = {}, y = {} ]", gridCoords.x, gridCoords.y ).c_str() );
+		ImGui::TextColoredFormatted(
+			ImVec4{ 0.7f, 1.f, 7.f, 1.f }, "Grid Coords [ x = {}, y = {} ]", gridCoords.x, gridCoords.y );
 		ImGui::SameLine( 0.f, 16.f );
 
 		const auto& worldCoords = pActiveTool->GetMouseWorldCoords();
-		ImGui::TextColored( ImVec4{ 0.7f, 0.7f, 1.f, 1.f },
-							fmt::format( "World Coords [ x = {}, y = {} ]", worldCoords.x, worldCoords.y ).c_str() );
+		ImGui::TextColoredFormatted(
+			ImVec4{ 0.7f, 0.7f, 1.f, 1.f }, "World Coords [ x = {}, y = {} ]", worldCoords.x, worldCoords.y );
 	}
 
 	ImGui::Separator();
@@ -511,14 +510,13 @@ TilemapDisplay::TilemapDisplay()
 {
 	ADD_EVENT_HANDLER( Scion::Core::Events::KeyEvent, &TilemapDisplay::HandleKeyPressedEvent, *this );
 
-	if (auto& pProjectInfo = MAIN_REGISTRY().GetContext<Scion::Core::ProjectInfoPtr>())
+	if ( auto& pProjectInfo = MAIN_REGISTRY().GetContext<Scion::Core::ProjectInfoPtr>() )
 	{
-		if (!pProjectInfo->GetDefaultScene().empty() && SCENE_MANAGER().GetCurrentScene())
+		if ( !pProjectInfo->GetDefaultScene().empty() && SCENE_MANAGER().GetCurrentScene() )
 		{
 			LoadNewScene();
 		}
 	}
-
 }
 
 TilemapDisplay::~TilemapDisplay()
@@ -549,7 +547,6 @@ void TilemapDisplay::Draw()
 		ImGui::End();
 		return;
 	}
-
 
 	DrawToolbar();
 	RenderTilemap();

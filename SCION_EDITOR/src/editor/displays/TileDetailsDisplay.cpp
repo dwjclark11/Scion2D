@@ -35,7 +35,7 @@ void TileDetailsDisplay::DrawSpriteComponent( Scion::Core::ECS::SpriteComponent&
 		ImGui::AddSpaces( 2 );
 
 		ImGui::InlineLabel( "texture: " );
-		ImGui::TextColored( ImVec4{ 0.f, 1.f, 0.f, 1.f }, sprite.sTextureName.c_str() );
+		ImGui::TextColoredString( ImVec4{ 0.f, 1.f, 0.f, 1.f }, sprite.sTextureName );
 
 		std::string sLayer{};
 
@@ -46,7 +46,7 @@ void TileDetailsDisplay::DrawSpriteComponent( Scion::Core::ECS::SpriteComponent&
 		}
 
 		ImGui::InlineLabel( "layer: " );
-		ImGui::TextColored( ImVec4{ 0.f, 1.f, 0.f, 1.f }, sLayer.c_str() );
+		ImGui::TextColoredString( ImVec4{ 0.f, 1.f, 0.f, 1.f }, sLayer );
 
 		ImGui::AddSpaces( 2 );
 
@@ -209,7 +209,7 @@ void TileDetailsDisplay::Draw()
 		ImGui::AddSpaces( 2 );
 
 		float itemWidth{ ImGui::GetWindowWidth() - 96.f };
-		
+
 		auto rView = spriteLayers | std::ranges::views::reverse;
 
 		for ( auto rit = rView.begin(); rit != rView.end(); rit++ )
@@ -324,8 +324,7 @@ void TileDetailsDisplay::Draw()
 			// layer names.
 			if ( !bCheckPassed && bIsSelected )
 			{
-				ImGui::TextColored( ImVec4{ 1.f, 0.f, 0.f, 1.f },
-									fmt::format( "{} - Already exists.", sCheckName ).c_str() );
+				ImGui::TextColoredFormatted( ImVec4{ 1.f, 0.f, 0.f, 1.f }, "{} - Already exists.", sCheckName );
 			}
 
 			ImGui::PopID();
