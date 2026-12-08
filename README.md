@@ -193,7 +193,6 @@ Check out these amazing open source projects that we are using in the engine. Ma
 -   **[sol2](https://github.com/ThePhD/sol2)** - C++ Lua binding library.
 -   **[stb](https://github.com/nothings/stb)** - Single-file public domain libraries.
 -   **[Lua](https://www.lua.org/)** - Powerful, efficient scripting language.
--   **[tinyfiledialogs](https://github.com/native-toolkit/libtinyfiledialogs)** - Cross-Platform Native dialog library for WINDOWS MAC OSX GTK+ QT CONSOLE **[Official](https://sourceforge.net/projects/tinyfiledialogs/)**.
 -   **[Libzippp](https://github.com/ctabin/libzippp)** - C++ wrapper around the libzip library.
 -   **[tinyxml2](https://github.com/leethomason/tinyxml2)** - TinyXML2 is a simple, small, efficient, C++ XML parser that can be easily integrated into other programs.
 -   **[FMT](https://github.com/fmtlib/fmt)** - A modern formatting library

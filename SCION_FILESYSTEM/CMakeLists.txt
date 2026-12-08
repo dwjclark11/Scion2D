@@ -34,7 +34,7 @@ target_include_directories(
 )
 
 target_link_libraries(
-	SCION_FILESYSTEM PRIVATE SCION_LOGGER tinyfiledialogs::tinyfiledialogs rapidjson SCION_UTILITIES
+	SCION_FILESYSTEM PRIVATE SCION_LOGGER SDL3::SDL3 rapidjson SCION_UTILITIES
 )
 
 target_compile_options(
