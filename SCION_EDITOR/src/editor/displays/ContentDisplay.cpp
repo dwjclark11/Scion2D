@@ -38,6 +38,11 @@ ContentDisplay::ContentDisplay()
 	, m_eCreateAction{ Events::EContentCreateAction::NoAction }
 	, m_bItemCut{ false }
 	, m_bWindowHovered{ false }
+	, m_bWindowBoundsValid{ false }
+	, m_WindowMinX{ 0.f }
+	, m_WindowMinY{ 0.f }
+	, m_WindowMaxX{ 0.f }
+	, m_WindowMaxY{ 0.f }
 {
 	ADD_EVENT_HANDLER( FileEvent, &ContentDisplay::HandleFileEvent, *this );
 	m_pFileDispatcher->AddHandler<FileEvent, &ContentDisplay::HandleFileEvent>( *this );
@@ -52,6 +57,8 @@ void ContentDisplay::Update()
 
 void ContentDisplay::Draw()
 {
+	m_bWindowBoundsValid = false;
+
 	if ( auto& pEditorState = MAIN_REGISTRY().GetContext<EditorStatePtr>() )
 	{
 		if ( !pEditorState->IsDisplayOpen( EDisplay::ContentBrowser ) )
@@ -66,12 +73,19 @@ void ContentDisplay::Draw()
 		return;
 	}
 
+	const ImVec2 windowPos{ ImGui::GetWindowPos() };
+	const ImVec2 windowSize{ ImGui::GetWindowSize() };
+	m_WindowMinX = windowPos.x;
+	m_WindowMinY = windowPos.y;
+	m_WindowMaxX = windowPos.x + windowSize.x;
+	m_WindowMaxY = windowPos.y + windowSize.y;
+	m_bWindowBoundsValid = true;
+
 	const auto& windowWidth = ImGui::GetWindowWidth();
 	int numCols = static_cast<int>( windowWidth / 128 );
 
 	if ( numCols == 0 )
 	{
-		// SCION_ERROR( "NumCols is zero!" );
 		ImGui::End();
 		return;
 	}
@@ -489,7 +503,10 @@ void ContentDisplay::HandleFileEvent( const Scion::Editor::Events::FileEvent& fi
 		break;
 	}
 	case EFileAction::FileDropped: {
-		if ( !m_bWindowHovered || fileEvent.sFilepath.empty() )
+		// No mouse events are sent during an OS level drag on some platforms, so hover is stale there
+		const bool bOverWindow{ fileEvent.bHasDropPosition ? IsDropInsideWindow( fileEvent.dropX, fileEvent.dropY )
+														   : m_bWindowHovered };
+		if ( !bOverWindow || fileEvent.sFilepath.empty() )
 			break;
 
 		CopyDroppedFile( fileEvent.sFilepath, m_CurrentDir );
@@ -498,6 +515,11 @@ void ContentDisplay::HandleFileEvent( const Scion::Editor::Events::FileEvent& fi
 		break;
 	}
 	}
+}
+
+bool ContentDisplay::IsDropInsideWindow( float x, float y ) const
+{
+	return m_bWindowBoundsValid && x >= m_WindowMinX && x < m_WindowMaxX && y >= m_WindowMinY && y < m_WindowMaxY;
 }
 
 void ContentDisplay::HandleCreateEvent( const Scion::Editor::Events::ContentCreateEvent& createEvent )

@@ -22,6 +22,10 @@ struct FileEvent
 {
 	EFileAction eAction{ EFileAction::NoAction };
 	std::string sFilepath{};
+	// Screen space position of a dropped file, only valid when bHasDropPosition is set
+	float dropX{ 0.f };
+	float dropY{ 0.f };
+	bool bHasDropPosition{ false };
 };
 
 struct CloseEditorEvent

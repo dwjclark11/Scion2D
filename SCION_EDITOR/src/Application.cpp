@@ -245,7 +245,6 @@ bool Application::InitApp()
 	mainRegistry.AddToContext( std::make_unique<GridSystem>() );
 	mainRegistry.AddToContext( std::make_unique<EditorRenderSystem>() );
 	mainRegistry.AddToContext( std::make_unique<Scion::Rendering::PickingTexture>( 640, 480 ) );
-	
 
 	ADD_EVENT_HANDLER( Scion::Editor::Events::CloseEditorEvent, &Application::OnCloseEditor, *this );
 
@@ -533,9 +532,21 @@ void Application::ProcessEvents()
 			break;
 		}
 		case SDL_EVENT_DROP_FILE: {
-			EVENT_DISPATCHER().EmitEvent( Scion::Editor::Events::FileEvent{
-				.eAction = Events::EFileAction::FileDropped, .sFilepath = std::string{ m_Event.drop.data } } );
+			Scion::Editor::Events::FileEvent fileEvent{ .eAction = Events::EFileAction::FileDropped,
+														.sFilepath = std::string{ m_Event.drop.data } };
 
+			// The drop position is relative to the window that received it, ImGui windows use screen space
+			if ( auto* pDropWindow = SDL_GetWindowFromID( m_Event.drop.windowID ) )
+			{
+				int windowX{ 0 };
+				int windowY{ 0 };
+				SDL_GetWindowPosition( pDropWindow, &windowX, &windowY );
+				fileEvent.dropX = m_Event.drop.x + static_cast<float>( windowX );
+				fileEvent.dropY = m_Event.drop.y + static_cast<float>( windowY );
+				fileEvent.bHasDropPosition = true;
+			}
+
+			EVENT_DISPATCHER().EmitEvent( fileEvent );
 			break;
 		}
 		default: break;
@@ -601,7 +612,7 @@ bool Application::CreateDisplays()
 	auto& mainRegistry = MAIN_REGISTRY();
 
 	auto& pDisplayHolder = mainRegistry.AddToContext( std::make_unique<DisplayHolder>() );
-	
+
 	pDisplayHolder->displays.push_back( std::make_unique<MenuDisplay>() );
 	pDisplayHolder->displays.push_back( std::make_unique<SceneDisplay>() );
 	pDisplayHolder->displays.push_back( std::make_unique<SceneHierarchyDisplay>() );

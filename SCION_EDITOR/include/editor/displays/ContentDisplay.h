@@ -34,6 +34,7 @@ class ContentDisplay : public IDisplay
 	void HandleFileEvent( const Scion::Editor::Events::FileEvent& fileEvent );
 	void HandleCreateEvent( const Scion::Editor::Events::ContentCreateEvent& createEvent );
 	void HandlePopups();
+	bool IsDropInsideWindow( float x, float y ) const;
 
 	void OpenDeletePopup();
 	void OpenCreateFolderPopup();
@@ -55,5 +56,11 @@ class ContentDisplay : public IDisplay
 	bool m_bItemCut;
 	bool m_bWindowHovered;
 
+	// Screen space bounds of the window, only valid for the frame it was drawn
+	bool m_bWindowBoundsValid;
+	float m_WindowMinX;
+	float m_WindowMinY;
+	float m_WindowMaxX;
+	float m_WindowMaxY;
 };
 } // namespace Scion::Editor
