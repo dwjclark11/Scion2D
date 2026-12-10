@@ -82,6 +82,13 @@ bool ProjectLoader::CreateNewProject( const std::string& sProjectName, const std
 	pProjectInfo->SetProjectName( sProjectName );
 	pProjectInfo->SetProjectPath( gameFilepath );
 
+	EditorState defaultState{};
+	if ( !defaultState.Save( *pProjectInfo ) )
+	{
+		SCION_ERROR( "Failed to create the default editor state for project [{}]", sProjectName );
+		return false;
+	}
+
 	return CreateProjectFile( sProjectName, gameFilepath.string() );
 }
 
@@ -153,9 +160,8 @@ bool ProjectLoader::LoadProject( const std::string& sFilepath )
 		fs::path fullPath{ projectPath / subDir };
 		if ( !fs::exists( fullPath, ec ) )
 		{
-			SCION_ERROR( "Failed to load project: Failed to setup project folders. [{}] - {}",
-				fullPath.string(), ec.message()
-			);
+			SCION_ERROR(
+				"Failed to load project: Failed to setup project folders. [{}] - {}", fullPath.string(), ec.message() );
 
 			return false;
 		}
@@ -351,7 +357,7 @@ bool ProjectLoader::LoadProject( const std::string& sFilepath )
 			}
 		}
 	}
-	
+
 	// Load all fonts to the asset manager
 	if ( assets.HasMember( "fonts" ) )
 	{
@@ -461,7 +467,7 @@ bool ProjectLoader::LoadProject( const std::string& sFilepath )
 		coreGlobals.SetPositionIterations( physics[ "positionIterations" ].GetInt() );
 	}
 
-	if (projectData.HasMember("audio_config"))
+	if ( projectData.HasMember( "audio_config" ) )
 	{
 		auto& audioConfig = pProjectInfo->GetAudioConfig();
 		const rapidjson::Value& jsonAudioConfig = projectData[ "audio_config" ];
@@ -471,26 +477,26 @@ bool ProjectLoader::LoadProject( const std::string& sFilepath )
 		audioConfig.musicVolumeOverride = jsonAudioConfig[ "musicVolume" ].GetInt();
 		int allocatedChannels = jsonAudioConfig[ "allocatedChannels" ].GetInt();
 		int channelDelta = allocatedChannels - audioConfig.GetAllocatedChannelCount();
-		if (channelDelta > 0)
+		if ( channelDelta > 0 )
 		{
-			audioConfig.UpdateSoundChannels(channelDelta);
+			audioConfig.UpdateSoundChannels( channelDelta );
 		}
 
-		if (jsonAudioConfig.HasMember("sound_channel_data") && jsonAudioConfig["sound_channel_data"].IsArray())
+		if ( jsonAudioConfig.HasMember( "sound_channel_data" ) && jsonAudioConfig[ "sound_channel_data" ].IsArray() )
 		{
 			const rapidjson::Value& jsonChannelDataArray = jsonAudioConfig[ "sound_channel_data" ];
-			for (const auto& channelData : jsonChannelDataArray.GetArray())
+			for ( const auto& channelData : jsonChannelDataArray.GetArray() )
 			{
 				int channelID = channelData[ "channelID" ].GetInt();
 				bool bEnabled = channelData[ "bEnabled" ].GetBool();
 				int volume = channelData[ "volume" ].GetInt();
 
-				if (!audioConfig.EnableChannelOverride(channelID, bEnabled))
+				if ( !audioConfig.EnableChannelOverride( channelID, bEnabled ) )
 				{
 					SCION_ERROR( "Failed to enable sound channel override. Channel [{}] is invalid.", channelID );
 				}
 
-				if (!audioConfig.SetChannelVolume(channelID, volume))
+				if ( !audioConfig.SetChannelVolume( channelID, volume ) )
 				{
 					SCION_ERROR( "Failed to set sound channel volume override. Channel [{}] is invalid.", channelID );
 				}
@@ -710,7 +716,7 @@ bool ProjectLoader::CreateProjectFile( const std::string& sProjectName, const st
 	if ( !CreateScriptListFile() )
 	{
 		SCION_ERROR( "Failed to create Script List" );
-		false;
+		return false;
 	}
 
 	std::string sProjectFile{ sFilepath + PATH_SEPARATOR + sProjectName + std::string{ S2D_PRJ_FILE_EXT } };
@@ -817,6 +823,10 @@ bool ProjectLoader::CreateScriptListFile()
 	if ( !fs::exists( scriptListPath ) )
 	{
 		std::ofstream file{ scriptListPath.string() };
+		file << "-- Script List File\n"
+			 << "-- WARNING - THIS FILE IS EDITOR GENERATED!\n"
+			 << "-- DO NOT CHANGE UNLESS YOU KNOW WHAT YOU ARE DOING.\n\n"
+			 << "ScriptList = {\n}\n";
 		file.close();
 	}
 
