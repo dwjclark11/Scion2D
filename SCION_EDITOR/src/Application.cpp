@@ -740,7 +740,7 @@ void Application::RegisterEditorMetaFunctions()
 
 void Application::OnCloseEditor( Scion::Editor::Events::CloseEditorEvent& close )
 {
-	m_bIsRunning = close.bClose;
+	m_bIsRunning = !close.bClose;
 }
 
 Application::Application()

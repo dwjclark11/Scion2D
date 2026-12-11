@@ -1,5 +1,6 @@
 #include "Core/ECS/Components/PhysicsComponent.h"
 #include "Core/CoreUtilities/CoreEngineData.h"
+#include "Core/ECS/TypeHash.h"
 
 #include "Physics/ContactListener.h"
 #include "Physics/RayCastCallback.h"

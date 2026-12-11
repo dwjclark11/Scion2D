@@ -3,6 +3,7 @@
 #include <sol/sol.hpp>
 #include <type_traits>
 #include <utility>
+#include "Core/ECS/TypeHash.h"
 
 namespace Scion::Core::ECS
 {
