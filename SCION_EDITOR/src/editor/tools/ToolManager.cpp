@@ -126,7 +126,7 @@ bool ToolManager::SetupTools( SceneObject* pSceneObject, Scion::Rendering::Camer
 			return false;
 	}
 
-	for ( auto& [ eType, pGizmo] : m_mapGizmos )
+	for ( auto& [ eType, pGizmo ] : m_mapGizmos )
 	{
 		if ( !pGizmo->SetupTool( pSceneObject, pCamera ) )
 			return false;
@@ -151,6 +151,22 @@ void ToolManager::SetTileToolStartCoords( int x, int y )
 	}
 }
 
+void ToolManager::ClearProjectState()
+{
+	for ( auto& [ eType, pTool ] : m_mapTools )
+	{
+		pTool->ClearSceneReferences();
+		pTool->ClearMouseTextureData();
+	}
+
+	for ( auto& [ eType, pGizmo ] : m_mapGizmos )
+	{
+		pGizmo->ClearSceneReferences();
+	}
+
+	SetToolActive( EToolType::RECT_FILL_TILE );
+}
+
 const bool ToolManager::IsGridSnapEnabled()
 {
 	const auto* tool = GetActiveTool();
@@ -159,7 +175,7 @@ const bool ToolManager::IsGridSnapEnabled()
 
 void ToolManager::SetSelectedEntity( entt::entity entity )
 {
-	for (auto& [eGizmo, pGizmo] : m_mapGizmos)
+	for ( auto& [ eGizmo, pGizmo ] : m_mapGizmos )
 	{
 		pGizmo->SetSelectedEntity( entity );
 	}
@@ -179,7 +195,7 @@ void ToolManager::EnableGridSnap( bool bEnable )
 std::vector<Scion::Core::Events::EventDispatcher*> ToolManager::GetDispatchers()
 {
 	std::vector<Scion::Core::Events::EventDispatcher*> dispatchers{};
-	for (auto& [eType, pGizmo] : m_mapGizmos)
+	for ( auto& [ eType, pGizmo ] : m_mapGizmos )
 	{
 		dispatchers.push_back( &pGizmo->GetDispatcher() );
 	}

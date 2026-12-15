@@ -68,6 +68,12 @@ SceneObject::SceneObject( const std::string& sceneName, const std::string& scene
 	ADD_EVENT_HANDLER( Scion::Editor::Events::NameChangeEvent, &SceneObject::OnEntityNameChanges, *this );
 }
 
+SceneObject::~SceneObject()
+{
+	EVENT_DISPATCHER().RemoveHandler<Scion::Editor::Events::NameChangeEvent, &SceneObject::OnEntityNameChanges>(
+		*this );
+}
+
 void SceneObject::CopySceneToRuntime()
 {
 	if ( !m_pRuntimeData )
@@ -142,9 +148,9 @@ void SceneObject::CopySceneToRuntime( SceneObject& sceneToCopy )
 	}
 
 	auto& pPhysicsWorld = m_RuntimeRegistry.GetContext<Scion::Physics::PhysicsWorld>();
-	
+
 	auto physicsEntities =
-		m_RuntimeRegistry.GetRegistry().view<PhysicsComponent>( /*entt::exclude<PersistentComponent> */);
+		m_RuntimeRegistry.GetRegistry().view<PhysicsComponent>( /*entt::exclude<PersistentComponent> */ );
 
 	auto& pCamera = m_RuntimeRegistry.GetContext<std::unique_ptr<Scion::Rendering::Camera2D>>();
 
@@ -230,7 +236,8 @@ void SceneObject::AddNewLayer()
 		}
 	}
 
-	const Scion::Utilities::SpriteLayerParams spriteLayerParams{ .sLayerName = fmt::format( "NewLayer_{}", currentLayer ), .layer = static_cast<int>( m_LayerParams.size() ) };
+	const Scion::Utilities::SpriteLayerParams spriteLayerParams{
+		.sLayerName = fmt::format( "NewLayer_{}", currentLayer ), .layer = static_cast<int>( m_LayerParams.size() ) };
 
 	m_LayerParams.emplace_back( spriteLayerParams );
 
@@ -368,7 +375,7 @@ bool SceneObject::DuplicateGameObject( entt::entity entity )
 		return false;
 	}
 
-	auto newestEntity = RelationshipUtils::DuplicateRecursive(m_Registry.GetRegistry(), entity);
+	auto newestEntity = RelationshipUtils::DuplicateRecursive( m_Registry.GetRegistry(), entity );
 
 	auto checkTagName = [ & ]( entt::entity entity, Registry* reg ) {
 		Entity ent{ reg, entity };
@@ -387,8 +394,7 @@ bool SceneObject::DuplicateGameObject( entt::entity entity )
 		m_mapTagToEntity.emplace( ent.GetName(), entity );
 	};
 
-	RelationshipUtils::ApplyFunctionToHierarchy(
-		m_Registry.GetRegistry(), newestEntity, checkTagName, &m_Registry );
+	RelationshipUtils::ApplyFunctionToHierarchy( m_Registry.GetRegistry(), newestEntity, checkTagName, &m_Registry );
 
 	return true;
 }
@@ -893,7 +899,6 @@ bool SceneObject::SaveSceneData( bool bOverride )
 
 	return bSuccess;
 }
-
 
 void SceneObject::OnEntityNameChanges( Scion::Editor::Events::NameChangeEvent& nameChange )
 {

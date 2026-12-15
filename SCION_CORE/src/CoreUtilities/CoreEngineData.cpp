@@ -60,6 +60,18 @@ CoreEngineData& CoreEngineData::GetInstance()
 	return instance;
 }
 
+void CoreEngineData::ResetProjectSettings()
+{
+	m_sProjectPath.clear();
+	m_eGameType = EGameType::NoType;
+
+	m_bPhysicsEnabled = true;
+	m_bPhysicsPaused = false;
+	m_Gravity = 9.8f;
+	m_VelocityIterations = 10;
+	m_PositionIterations = 8;
+}
+
 void CoreEngineData::UpdateDeltaTime()
 {
 	auto now = std::chrono::steady_clock::now();
@@ -103,7 +115,7 @@ void CoreEngineData::SetScaledHeight( float newHeight )
 
 std::string CoreEngineData::GetGameTypeStr( EGameType eType )
 {
-	if (auto itr = g_mapGameTypeToStr.find(eType); itr != g_mapGameTypeToStr.end())
+	if ( auto itr = g_mapGameTypeToStr.find( eType ); itr != g_mapGameTypeToStr.end() )
 	{
 		return itr->second;
 	}
@@ -137,20 +149,19 @@ void CoreEngineData::RegisterMetaFunctions()
 	Entity::RegisterMetaComponent<SpriteComponent>( "Rendering", 1 );
 	Entity::RegisterMetaComponent<AnimationComponent>( "Rendering", 2 );
 	Entity::RegisterMetaComponent<TextComponent>( "Rendering", 3 );
-	
 
 	// Physics Components
 	Entity::RegisterMetaComponent<BoxColliderComponent>( "Physics", 1 );
 	Entity::RegisterMetaComponent<CircleColliderComponent>( "Physics", 2 );
 	Entity::RegisterMetaComponent<PhysicsComponent>( "Physics", 3 );
 	Entity::RegisterMetaComponent<RigidBodyComponent>( "Physics", 4 );
-	
+
 	Entity::RegisterMetaComponent<TileComponent>( "Misc", 1 );
 	Entity::RegisterMetaComponent<ScriptComponent>( "Misc", 2 );
-	
+
 	// UI Components
 	Entity::RegisterMetaComponent<UIComponent>( "UI", 1 );
-	
+
 	Registry::RegisterMetaComponent<Identification>();
 	Registry::RegisterMetaComponent<TransformComponent>();
 	Registry::RegisterMetaComponent<SpriteComponent>();

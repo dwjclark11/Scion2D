@@ -31,15 +31,66 @@ ScriptDisplay::ScriptDisplay()
 	, m_pDirWatcher{ nullptr }
 	, m_bFilesChanged{ false }
 {
+	SetupProject();
+}
+
+ScriptDisplay::~ScriptDisplay() = default;
+
+void ScriptDisplay::OnProjectClosing()
+{
+	// Anything reordered but not written yet would be lost with the project
+	if ( m_bScriptsChanged && !m_sScriptsDirectory.empty() )
+	{
+		WriteScriptListToFile();
+	}
+
+	// Stop the watcher first so no callback fires while the project is being cleared
+	m_pDirWatcher.reset();
+	m_ScriptList.clear();
+	m_Scripts.clear();
+	m_sScriptsDirectory.clear();
+	m_Selected = -1;
+	m_bScriptsChanged = false;
+	m_bListScripts = false;
+	m_bFilesChanged.store( false );
+}
+
+void ScriptDisplay::OnProjectChanged()
+{
+	SetupProject();
+	m_bListScripts = true;
+}
+
+void ScriptDisplay::SetupProject()
+{
+	m_pDirWatcher.reset();
+	m_ScriptList.clear();
+	m_Scripts.clear();
+	m_Selected = -1;
+	m_bScriptsChanged = false;
+	m_bFilesChanged.store( false );
+
 	auto& pProjectInfo = MAIN_REGISTRY().GetContext<ProjectInfoPtr>();
 	auto optScriptsPath = pProjectInfo->TryGetFolderPath( EProjectFolderType::Scripts );
 	SCION_ASSERT( optScriptsPath && "Scipts Directory was not set correctly." );
 	SCION_ASSERT( fs::exists( *optScriptsPath ) && "Scripts directory must exist." );
 
+	if ( !optScriptsPath )
+	{
+		SCION_ERROR( "Failed to setup the script list. The scripts folder is not set in the project info." );
+		return;
+	}
+
 	m_sScriptsDirectory = optScriptsPath->string();
 
 	auto optScriptListPath = pProjectInfo->GetScriptListPath();
 	SCION_ASSERT( optScriptListPath && "Script list path not set correctly in project info." );
+
+	if ( !optScriptListPath )
+	{
+		SCION_ERROR( "Failed to setup the script list. The script list path is not set in the project info." );
+		return;
+	}
 
 	if ( !fs::exists( *optScriptListPath ) )
 	{
@@ -62,8 +113,6 @@ ScriptDisplay::ScriptDisplay()
 		fs::path{ m_sScriptsDirectory },
 		[ this ]( const fs::path& file, bool bModified ) { OnFileChanged( file, bModified ); } );
 }
-
-ScriptDisplay::~ScriptDisplay() = default;
 
 void ScriptDisplay::Draw()
 {
@@ -165,6 +214,9 @@ void ScriptDisplay::Draw()
 
 void ScriptDisplay::Update()
 {
+	if ( m_sScriptsDirectory.empty() )
+		return;
+
 	if ( m_bFilesChanged.exchange( false, std::memory_order_acquire ) )
 	{
 		m_bListScripts = true;
@@ -220,7 +272,7 @@ void ScriptDisplay::GenerateScriptList()
 		auto optScriptListPath = MAIN_REGISTRY().GetContext<ProjectInfoPtr>()->GetScriptListPath();
 		SCION_ASSERT( optScriptListPath && "ScriptList Path not set correctly in project info." );
 
-		if (!optScriptListPath)
+		if ( !optScriptListPath )
 		{
 			SCION_ERROR( "Failed to load script list. Not set correctly in project info." );
 			return;
@@ -246,7 +298,7 @@ void ScriptDisplay::GenerateScriptList()
 			std::string sPath{ m_sScriptsDirectory.substr( 0, m_sScriptsDirectory.find( "scripts" ) ) };
 			for ( const auto& [ _, script ] : *scriptList )
 			{
-				std::string newScript{ Scion::Filesystem::NormalizePath(script.as<std::string>() ) };
+				std::string newScript{ Scion::Filesystem::NormalizePath( script.as<std::string>() ) };
 				if ( fs::exists( fs::path{ sPath + newScript } ) )
 				{
 					m_ScriptList.push_back( newScript );

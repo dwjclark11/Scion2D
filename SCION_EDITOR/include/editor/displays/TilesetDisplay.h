@@ -11,6 +11,7 @@ class TilesetDisplay : public IDisplay
 	~TilesetDisplay() = default;
 
 	virtual void Draw() override;
+	virtual void OnProjectChanged() override;
 
 	inline void SetTileset( const std::string& sTileset ) { m_sTileset = sTileset; }
 	inline const std::string& GetTilesetName() const { return m_sTileset; }

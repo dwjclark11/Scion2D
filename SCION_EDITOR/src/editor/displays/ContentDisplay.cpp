@@ -50,6 +50,22 @@ ContentDisplay::ContentDisplay()
 
 ContentDisplay::~ContentDisplay() = default;
 
+void ContentDisplay::OnProjectChanged()
+{
+	auto& pProjectInfo = MAIN_REGISTRY().GetContext<Scion::Core::ProjectInfoPtr>();
+	if ( auto optContentPath = pProjectInfo->TryGetFolderPath( Scion::Core::EProjectFolderType::Content ) )
+	{
+		m_CurrentDir = *optContentPath;
+	}
+
+	m_pFileDispatcher->ClearQueue();
+	m_sFilepathToAction.clear();
+	m_Selected = -1;
+	m_eFileAction = Events::EFileAction::NoAction;
+	m_eCreateAction = Events::EContentCreateAction::NoAction;
+	m_bItemCut = false;
+}
+
 void ContentDisplay::Update()
 {
 	m_pFileDispatcher->UpdateAll();
@@ -86,6 +102,15 @@ void ContentDisplay::Draw()
 
 	if ( numCols == 0 )
 	{
+		ImGui::End();
+		return;
+	}
+
+	// There is no content folder when a project switch failed and nothing is loaded
+	std::error_code dirEc{};
+	if ( m_CurrentDir.empty() || !fs::is_directory( m_CurrentDir, dirEc ) )
+	{
+		ImGui::TextUnformatted( "No project is loaded." );
 		ImGui::End();
 		return;
 	}

@@ -32,6 +32,12 @@ ProjectSettingsDisplay::~ProjectSettingsDisplay() = default;
 void ProjectSettingsDisplay::Update()
 {
 }
+
+void ProjectSettingsDisplay::OnProjectChanged()
+{
+	m_bIconPathError = false;
+	m_sSelectedCategory = "General";
+}
 void ProjectSettingsDisplay::Draw()
 {
 	if ( auto& pEditorState = MAIN_REGISTRY().GetContext<EditorStatePtr>() )
@@ -176,8 +182,7 @@ ProjectSettingsDisplay::SettingCategory ProjectSettingsDisplay::CreateGeneralSet
 			},
 			{ "Icon",
 				[ & ]() {
-					static bool bHasError{ false };
-					static std::string sIconPath{
+					std::string sIconPath{
 						projectInfo.GetFileIconPath() ? projectInfo.GetFileIconPath()->string() : "" };
 					ImGui::InlineLabel( "Icon:" );
 					ImGui::PushItemWidth( 256.f );
@@ -202,7 +207,7 @@ ProjectSettingsDisplay::SettingCategory ProjectSettingsDisplay::CreateGeneralSet
 								{
 									projectInfo.SetFileIconPath( fs::path{ sOpenIcoPath } );
 									sIconPath = sOpenIcoPath;
-									bHasError = false;
+									m_bIconPathError = false;
 								}
 							}
 							else
@@ -211,12 +216,12 @@ ProjectSettingsDisplay::SettingCategory ProjectSettingsDisplay::CreateGeneralSet
 											"project content.",
 											sOpenIcoPath );
 
-								bHasError = true;
+								m_bIconPathError = true;
 							}
 						}
 						else
 						{
-							bHasError = false;
+							m_bIconPathError = false;
 						}
 					}
 
@@ -226,7 +231,7 @@ ProjectSettingsDisplay::SettingCategory ProjectSettingsDisplay::CreateGeneralSet
 						ImGui::Image( (ImTextureID)(intptr_t)pIconTexture->GetID(), ImVec2{ 64.f, 64.f } );
 					}
 
-					if ( bHasError )
+					if ( m_bIconPathError )
 					{
 						ImGui::TextColored(
 							ImVec4{ 1.f, 0.f, 0.f, 1.f },
@@ -287,7 +292,7 @@ ProjectSettingsDisplay::SettingCategory ProjectSettingsDisplay::CreatePhysicsSet
 		.items = {
 			{ "Enabled",
 				[ & ]() {
-					static bool bEnabled{ coreGlobals.IsPhysicsEnabled() };
+					bool bEnabled{ coreGlobals.IsPhysicsEnabled() };
 					ImGui::InlineLabel( "Enable" );
 					if ( ImGui::Checkbox( "##physicsEnable", &bEnabled ) )
 					{
@@ -297,8 +302,8 @@ ProjectSettingsDisplay::SettingCategory ProjectSettingsDisplay::CreatePhysicsSet
 			},
 			{ "Iterations",
 				[ & ]() {
-					static int velocity{ coreGlobals.GetVelocityIterations() };
-					static int position{ coreGlobals.GetPositionIterations() };
+					int velocity{ coreGlobals.GetVelocityIterations() };
+					int position{ coreGlobals.GetPositionIterations() };
 					ImGui::InlineLabel( "Position" );
 					if ( ImGui::InputInt( "##positionItr", &position ) )
 					{
@@ -313,7 +318,7 @@ ProjectSettingsDisplay::SettingCategory ProjectSettingsDisplay::CreatePhysicsSet
 			},
 			{ "Gravity",
 				[ & ]() {
-					static float gravity{ coreGlobals.GetGravity() };
+					float gravity{ coreGlobals.GetGravity() };
 					ImGui::InlineLabel( "Gravity" );
 					if ( ImGui::InputFloat( "##gravity", &gravity ) )
 					{

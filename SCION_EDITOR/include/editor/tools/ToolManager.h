@@ -85,6 +85,12 @@ class ToolManager
 	inline EToolType GetActiveToolType() const { return m_eActiveToolType; }
 	inline EGizmoType GetActiveGizmoType() const { return m_eActiveGizmoType; }
 
+	/*
+	 * @brief Releases all scene pointers held by the tools and gizmos and returns them to the default state.
+	 * Used when a project is closed.
+	 */
+	void ClearProjectState();
+
 	const bool IsGridSnapEnabled();
 	void SetSelectedEntity( entt::entity entity );
 	void EnableGridSnap( bool bEnable );
@@ -99,4 +105,3 @@ class ToolManager
 	EGizmoType m_eActiveGizmoType;
 };
 } // namespace Scion::Editor
-

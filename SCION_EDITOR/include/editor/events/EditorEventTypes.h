@@ -33,6 +33,43 @@ struct CloseEditorEvent
 	bool bClose{ true };
 };
 
+enum class EProjectModal
+{
+	New,
+	Open
+};
+
+/* Ask the project modals to open. */
+struct OpenProjectModalEvent
+{
+	EProjectModal eModal{ EProjectModal::New };
+};
+
+enum class EProjectSwitchType
+{
+	Create,
+	Open
+};
+
+/*
+ * Ask the application to close the current project and create or open another one.
+ * Create: sName is the project name and sPath is the location folder.
+ * Open: sPath is the full path to the .s2dprj file.
+ */
+struct ProjectSwitchRequestEvent
+{
+	EProjectSwitchType eType{ EProjectSwitchType::Open };
+	std::string sName{};
+	std::string sPath{};
+};
+
+/* Sent back by the application when a project switch has finished. */
+struct ProjectSwitchResultEvent
+{
+	bool bSuccess{ false };
+	std::string sError{};
+};
+
 struct SwitchEntityEvent
 {
 	Scion::Core::ECS::Entity* pEntity{ nullptr };

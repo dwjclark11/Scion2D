@@ -747,6 +747,16 @@ SceneHierarchyDisplay::SceneHierarchyDisplay()
 
 SceneHierarchyDisplay::~SceneHierarchyDisplay() = default;
 
+void SceneHierarchyDisplay::OnProjectClosing()
+{
+	// The selection points into the registry of a scene that is about to be destroyed
+	m_pSelectedEntity = nullptr;
+	m_SelectedEntityFolderId.reset();
+	m_FolderToDeleteId.reset();
+	m_RenamingFolderId = 0;
+	m_bAddComponent = false;
+}
+
 void SceneHierarchyDisplay::Update()
 {
 	DeleteSelectedFolder();

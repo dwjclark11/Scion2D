@@ -21,6 +21,7 @@ class ProjectSettingsDisplay : public IDisplay
 
 	virtual void Update() override;
 	virtual void Draw() override;
+	virtual void OnProjectChanged() override;
 
   private:
 	struct SettingItem
@@ -52,11 +53,13 @@ class ProjectSettingsDisplay : public IDisplay
 											Scion::Core::ProjectInfo& projectInfo,
 											Scion::Core::ECS::MainRegistry& mainRegistry );
 
-	SettingCategory CreateAudioSettings( Scion::Core::CoreEngineData& coreGlobals, Scion::Core::ProjectInfo& projectInfo,
+	SettingCategory CreateAudioSettings( Scion::Core::CoreEngineData& coreGlobals,
+										 Scion::Core::ProjectInfo& projectInfo,
 										 Scion::Core::ECS::MainRegistry& mainRegistry );
 
   private:
 	SettingCategory m_SettingsCategory;
 	std::string m_sSelectedCategory;
+	bool m_bIconPathError{ false };
 };
 } // namespace Scion::Editor

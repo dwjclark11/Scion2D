@@ -47,7 +47,7 @@ class CoreEngineData
 	inline float ScaledWidth() const { return m_ScaledWidth; }
 	inline float ScaledHeight() const { return m_ScaledHeight; }
 
-	// Physics 
+	// Physics
 	inline int32_t GetVelocityIterations() const { return m_VelocityIterations; }
 	inline int32_t GetPositionIterations() const { return m_PositionIterations; }
 	inline void SetVelocityIterations( int32_t velocityIterations ) { m_VelocityIterations = velocityIterations; }
@@ -69,6 +69,9 @@ class CoreEngineData
 
 	inline void SetGameType( EGameType eType ) { m_eGameType = eType; }
 	inline EGameType GetGameType() const { return m_eGameType; }
+
+	/* Resets the values that are loaded from a project back to their defaults. */
+	void ResetProjectSettings();
 
 	static std::string GetGameTypeStr( EGameType eType );
 	static EGameType GetGameTypeFromStr( const std::string& sType );

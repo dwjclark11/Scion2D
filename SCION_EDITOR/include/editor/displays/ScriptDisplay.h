@@ -16,8 +16,11 @@ class ScriptDisplay : public IDisplay
 
 	virtual void Draw() override;
 	virtual void Update() override;
+	virtual void OnProjectClosing() override;
+	virtual void OnProjectChanged() override;
 
   private:
+	void SetupProject();
 	void GenerateScriptList();
 	void WriteScriptListToFile();
 	void OnFileChanged( const std::filesystem::path& path, bool bModified );

@@ -34,8 +34,8 @@ class Texture
 	inline TextureType GetType() const { return m_eType; }
 	inline void SetIsTileset( bool bIsTileset ) { m_bTileset = bIsTileset; }
 	inline const std::string& GetPath() const { return m_sPath; }
-	inline const bool IsEditorTexture() const { return m_bEditorTexture; }
-	inline void SetIsEditorTexture( bool bIsEditorTexture ) { m_bEditorTexture = bIsEditorTexture; }
+	inline const bool IsBuiltIn() const { return m_bBuiltInTexture; }
+	inline void SetBuiltIn( bool bBuiltInTexture ) { m_bBuiltInTexture = bBuiltInTexture; }
 
 	void Bind();
 	void Unbind();
@@ -55,6 +55,6 @@ class Texture
 	std::string m_sPath;
 	TextureType m_eType;
 	bool m_bTileset;
-	bool m_bEditorTexture;
+	bool m_bBuiltInTexture;
 };
 } // namespace Scion::Rendering

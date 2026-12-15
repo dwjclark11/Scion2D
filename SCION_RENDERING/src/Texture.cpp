@@ -16,7 +16,7 @@ Texture::Texture( GLuint id, int width, int height, TextureType type, const std:
 	, m_eType{ type }
 	, m_sPath{ texturePath }
 	, m_bTileset{ bIsTileset }
-	, m_bEditorTexture{ false }
+	, m_bBuiltInTexture{ false }
 {
 }
 

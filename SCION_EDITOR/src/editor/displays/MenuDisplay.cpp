@@ -38,13 +38,15 @@ void MenuDisplay::Draw()
 			ImGui::InlineLabel( ICON_FA_FILE_ALT, 32.f );
 			if ( ImGui::MenuItem( "New", "Ctrl + N" ) )
 			{
-				SCION_ERROR( "New -- Not Implemented" );
+				EVENT_DISPATCHER().EmitEvent( Scion::Editor::Events::OpenProjectModalEvent{
+					.eModal = Scion::Editor::Events::EProjectModal::New } );
 			}
 
 			ImGui::InlineLabel( ICON_FA_FOLDER_OPEN, 32.f );
 			if ( ImGui::MenuItem( "Open", "Ctrl + O" ) )
 			{
-				SCION_ERROR( "Open -- Not Implemented" );
+				EVENT_DISPATCHER().EmitEvent( Scion::Editor::Events::OpenProjectModalEvent{
+					.eModal = Scion::Editor::Events::EProjectModal::Open } );
 			}
 			ImGui::InlineLabel( ICON_FA_SAVE, 32.f );
 			if ( ImGui::MenuItem( "Save All", "Ctrl + S" ) )
@@ -81,8 +83,8 @@ void MenuDisplay::Draw()
 			if ( ImGui::MenuItem( "Import Tiled Map" ) )
 			{
 				Scion::Filesystem::FileDialog fd{};
-				const auto sFilepath =
-					fd.OpenFileDialog( "Import Tiled Map", BASE_PATH, { "*.lua", "*.tmx" }, "Tiled Map Files (*.lua, *.tmx)" );
+				const auto sFilepath = fd.OpenFileDialog(
+					"Import Tiled Map", BASE_PATH, { "*.lua", "*.tmx" }, "Tiled Map Files (*.lua, *.tmx)" );
 
 				if ( !sFilepath.empty() )
 				{

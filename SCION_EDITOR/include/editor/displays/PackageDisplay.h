@@ -16,8 +16,10 @@ class PackageGameDisplay : public IDisplay
 
 	virtual void Update() override;
 	virtual void Draw() override;
+	virtual void OnProjectChanged() override;
+	virtual bool IsBusy() const override;
 
-private:
+  private:
 	bool CanPackageGame() const;
 
   private:

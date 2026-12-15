@@ -44,7 +44,7 @@ class SceneObject : public Scion::Core::Scene
   public:
 	SceneObject( const std::string& sceneName, Scion::Core::EMapType eType = Scion::Core::EMapType::Grid );
 	SceneObject( const std::string& sceneName, const std::string& sceneData );
-	~SceneObject() = default;
+	~SceneObject();
 
 	/*
 	 * @brief Copies the current tilemap and game objects to the the

@@ -16,6 +16,7 @@ class AssetDisplay : public IDisplay
 
 	virtual void Draw() override;
 	virtual void Update() override;
+	virtual void OnProjectChanged() override;
 
   protected:
 	virtual void DrawToolbar() override;

@@ -25,6 +25,7 @@ class ContentDisplay : public IDisplay
 
 	virtual void Update() override;
 	virtual void Draw() override;
+	virtual void OnProjectChanged() override;
 
   private:
 	virtual void DrawToolbar() override;

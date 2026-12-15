@@ -22,6 +22,17 @@
 namespace fs = std::filesystem;
 using namespace std::chrono_literals;
 
+namespace
+{
+constexpr std::string_view PIXEL_FONT_NAME{ "pixel-32" };
+constexpr std::string_view ROBOTO_FONT_NAME{ "roboto-bold-32" };
+
+bool IsDefaultFont( const std::string& sFontName )
+{
+	return sFontName == PIXEL_FONT_NAME || sFontName == ROBOTO_FONT_NAME;
+}
+} // namespace
+
 namespace Scion::Resources
 {
 AssetManager::AssetManager( bool bEnableFilewatcher )
@@ -48,13 +59,13 @@ AssetManager::~AssetManager()
 
 bool AssetManager::CreateDefaultFonts()
 {
-	if ( !AddFontFromMemory( "pixel-32", CoreFonts::g_PixelFont ) )
+	if ( !AddFontFromMemory( std::string{ PIXEL_FONT_NAME }, CoreFonts::g_PixelFont ) )
 	{
 		SCION_ERROR( "Failed to create pixel font." );
 		return false;
 	}
 
-	if ( !AddFontFromMemory( "roboto-bold-32", CoreFonts::g_PixelFont ) )
+	if ( !AddFontFromMemory( std::string{ ROBOTO_FONT_NAME }, CoreFonts::g_PixelFont ) )
 	{
 		SCION_ERROR( "Failed to create roboto font." );
 		return false;
@@ -63,6 +74,33 @@ bool AssetManager::CreateDefaultFonts()
 	// TODO: Add more default fonts.
 
 	return true;
+}
+
+void AssetManager::ClearAssets()
+{
+	// Nothing can be playing while the audio objects are erased
+	MAIN_REGISTRY().GetAudioPlayer().StopAllTracks();
+
+	std::lock_guard lock{ m_AssetMutex };
+
+	std::erase_if( m_mapTextures, []( auto& pair ) {
+		if ( !pair.second )
+			return true;
+
+		if ( pair.second->IsBuiltIn() )
+			return false;
+
+		pair.second->Destroy();
+		return true;
+	} );
+
+	std::erase_if( m_mapFonts, []( const auto& pair ) { return !IsDefaultFont( pair.first ); } );
+
+	// Only the maps are cleared. Never go through DeleteAsset here, that deletes prefab files from disk.
+	m_mapAudio.clear();
+	m_mapPrefabs.clear();
+
+	m_FilewatchParams.clear();
 }
 
 bool AssetManager::AddTexture( const std::string& textureName, const std::string& texturePath, bool pixelArt,
@@ -498,8 +536,7 @@ std::vector<std::string> AssetManager::GetAssetKeyNames( Scion::Utilities::Asset
 	switch ( eAssetType )
 	{
 	case Scion::Utilities::AssetType::TEXTURE:
-		return Scion::Utilities::GetKeys( m_mapTextures,
-										  []( const auto& pair ) { return !pair.second->IsEditorTexture(); } );
+		return Scion::Utilities::GetKeys( m_mapTextures, []( const auto& pair ) { return !pair.second->IsBuiltIn(); } );
 	case Scion::Utilities::AssetType::FONT: return Scion::Utilities::GetKeys( m_mapFonts );
 	case Scion::Utilities::AssetType::MUSIC:
 		return Scion::Utilities::GetKeys(
@@ -703,17 +740,16 @@ void AssetManager::FileWatcher()
 	{
 		std::this_thread::sleep_for( 2s );
 
+		// The lock is held for the whole scan so the params cannot be cleared while iterating
+		std::unique_lock lock{ m_AssetMutex };
 		for ( auto& fileParam : m_FilewatchParams )
 		{
-			std::shared_lock sharedLock{ m_AssetMutex };
 			fs::path path{ fileParam.sFilepath };
 			if ( !fs::exists( path ) )
 				continue;
 
 			if ( fileParam.lastWrite != fs::last_write_time( path ) )
 			{
-				sharedLock.unlock();
-				std::unique_lock lock{ m_AssetMutex };
 				fileParam.bDirty = true;
 			}
 		}
@@ -812,8 +848,8 @@ void AssetManager::ReloadShader( const std::string& sShaderName )
 	if ( !bHasSuffix )
 	{
 		SCION_WARN( "AssetManager::ReloadShader -- unexpected shader watch name [{}]. "
-				  "Expected <name>_vert or <name>_frag.",
-				  sShaderName );
+					"Expected <name>_vert or <name>_frag.",
+					sShaderName );
 		return;
 	}
 

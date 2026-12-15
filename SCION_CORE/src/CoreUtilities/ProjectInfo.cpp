@@ -62,20 +62,19 @@ void ProjectInfo::SetFileIconPath( const fs::path& path )
 	m_FileIconPath = path;
 
 	// Set the texture
-	if (m_pIconTexture)
+	if ( m_pIconTexture )
 	{
 		m_pIconTexture->Destroy();
 		m_pIconTexture.reset();
 	}
 
-	m_pIconTexture = TextureLoader::Create( Texture::TextureType::ICON, path.string(), false);
-	if (!m_pIconTexture)
+	m_pIconTexture = TextureLoader::Create( Texture::TextureType::ICON, path.string(), false );
+	if ( !m_pIconTexture )
 	{
 		SCION_ERROR( "Failed to load icon texture: [{}]", path.string() );
 		return;
 	}
 
-	//SCION_ASSERT( m_pIconTexture && "Loading of icon texture failed." );
 	SCION_LOG( "Created Icon Texture: [{}]", path.string() );
 }
 
@@ -86,9 +85,10 @@ std::optional<fs::path> ProjectInfo::GetFileIconPath() const
 
 bool ProjectInfo::AddFolderPath( EProjectFolderType eFolderType, const std::filesystem::path& path )
 {
-	auto [ it, bSuccess] = m_mapProjectFolderPaths.try_emplace( eFolderType, path );
+	auto [ it, bSuccess ] = m_mapProjectFolderPaths.try_emplace( eFolderType, path );
 	return bSuccess;
 }
+
 std::optional<fs::path> ProjectInfo::TryGetFolderPath( EProjectFolderType eFolderType )
 {
 	if ( auto it = m_mapProjectFolderPaths.find( eFolderType ); it != m_mapProjectFolderPaths.end() )
@@ -99,15 +99,52 @@ std::optional<fs::path> ProjectInfo::TryGetFolderPath( EProjectFolderType eFolde
 	return std::nullopt;
 }
 
+void ProjectInfo::Reset()
+{
+	// Shrink the sound channels back to the default count before the config is replaced
+	constexpr int DEFAULT_SOUND_CHANNELS{ 8 };
+	const int channelDelta{ DEFAULT_SOUND_CHANNELS - m_AudioConfig.GetAllocatedChannelCount() };
+	if ( channelDelta != 0 )
+	{
+		m_AudioConfig.UpdateSoundChannels( channelDelta );
+	}
+
+	m_AudioConfig = AudioConfigInfo{};
+
+	m_mapProjectFolderPaths.clear();
+	m_ProjectPath.clear();
+	m_ProjectFilePath.reset();
+	m_MainLuaScript.reset();
+	m_FileIconPath.reset();
+	m_ScriptListPath.reset();
+
+	m_sDefaultScene.clear();
+	m_sProjectName.clear();
+	m_sProjectVersion = "1.0.0.0";
+	m_sProjectDescription.clear();
+	m_sCopyRightNotice.clear();
+
+	if ( m_pIconTexture )
+	{
+		m_pIconTexture->Destroy();
+		m_pIconTexture.reset();
+	}
+
+	m_bUseVSync = true;
+	m_bResizable = false;
+	m_bFullScreen = false;
+	m_bBorderless = false;
+	m_bAllowHighDPI = false;
+}
 
 bool AudioConfigInfo::UpdateSoundChannels( int numChannels )
 {
-	if ( allocatedSoundChannels + numChannels > 64)
+	if ( allocatedSoundChannels + numChannels > 64 )
 	{
 		SCION_ERROR( "Failed to update sound channels. Max 64 channels are supported." );
 		return false;
 	}
-	else if (allocatedSoundChannels + numChannels < 8)
+	else if ( allocatedSoundChannels + numChannels < 8 )
 	{
 		SCION_ERROR( "Failed to update sound channels. There must be at least 8 sound channels." );
 		return false;
@@ -130,7 +167,7 @@ bool AudioConfigInfo::UpdateSoundChannels( int numChannels )
 bool AudioConfigInfo::EnableChannelOverride( int channel, bool bEnable )
 {
 	auto channelItr = mapSoundChannelVolume.find( channel );
-	if (channelItr == mapSoundChannelVolume.end())
+	if ( channelItr == mapSoundChannelVolume.end() )
 	{
 		SCION_ERROR( "Failed to change sound channel override. Channel[{}] is invalid.", channel );
 		return false;
@@ -155,7 +192,7 @@ bool AudioConfigInfo::SetChannelVolume( int channel, int volume )
 
 void AudioConfigInfo::AddChannels( int numChannels )
 {
-	for (int i = 0; i < numChannels; ++i)
+	for ( int i = 0; i < numChannels; ++i )
 	{
 		int channelID{ allocatedSoundChannels + i };
 		mapSoundChannelVolume.emplace( channelID, std::make_pair( false, 100 ) );
@@ -166,7 +203,7 @@ void AudioConfigInfo::AddChannels( int numChannels )
 
 void AudioConfigInfo::RemoveChannels( int numChannels )
 {
-	for (int i = 0; i < numChannels && allocatedSoundChannels > 0; ++i)
+	for ( int i = 0; i < numChannels && allocatedSoundChannels > 0; ++i )
 	{
 		int channelID{ allocatedSoundChannels - 1 };
 		mapSoundChannelVolume.erase( channelID );

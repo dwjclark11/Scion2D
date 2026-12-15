@@ -45,6 +45,34 @@ PackageGameDisplay::PackageGameDisplay()
 
 PackageGameDisplay::~PackageGameDisplay() = default;
 
+void PackageGameDisplay::OnProjectChanged()
+{
+	m_pGameConfig->Reset();
+	m_pPackager.reset( nullptr );
+	m_sDestinationPath.clear();
+	m_sScriptListPath.clear();
+	m_sFileIconPath.clear();
+
+	m_bResizable = false;
+	m_bBorderless = false;
+	m_bFullScreen = false;
+	m_bTitlebar = false;
+	m_bScriptListExists = false;
+	m_bPackageHasErrors = false;
+
+	const auto& pProjectInfo = MAIN_REGISTRY().GetContext<Scion::Core::ProjectInfoPtr>();
+	if ( auto optScriptListPath = pProjectInfo->GetScriptListPath() )
+	{
+		m_sScriptListPath = optScriptListPath->string();
+		m_bScriptListExists = fs::exists( *optScriptListPath );
+	}
+}
+
+bool PackageGameDisplay::IsBusy() const
+{
+	return m_pPackager && !m_pPackager->Completed() && !m_pPackager->HasError();
+}
+
 void PackageGameDisplay::Update()
 {
 	if ( !m_pPackager )

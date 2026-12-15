@@ -16,6 +16,8 @@ class SceneDisplay : public IDisplay
 
 	virtual void Draw() override;
 	virtual void Update() override;
+	virtual void OnProjectClosing() override;
+	virtual void OnProjectChanged() override;
 
   protected:
 	virtual void DrawToolbar() override;

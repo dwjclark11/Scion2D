@@ -212,6 +212,24 @@ void SceneDisplay::UnloadScene()
 	mainRegistry.GetAudioPlayer().StopAllTracks();
 }
 
+void SceneDisplay::OnProjectClosing()
+{
+	// Stop the running scene before the scenes it uses are destroyed
+	if ( m_bSceneLoaded && SCENE_MANAGER().GetCurrentSceneObject() )
+	{
+		UnloadScene();
+	}
+
+	m_bPlayScene = false;
+	m_bSceneLoaded = false;
+}
+
+void SceneDisplay::OnProjectChanged()
+{
+	m_bPlayScene = false;
+	m_bSceneLoaded = false;
+}
+
 void SceneDisplay::RenderScene() const
 {
 	auto& mainRegistry = MAIN_REGISTRY();
