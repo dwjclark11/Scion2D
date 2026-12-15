@@ -41,13 +41,23 @@ class EditorSceneManager : public Scion::Core::SceneManager
 
 	bool SaveAllScenes();
 
+	/**
+	 * @brief Removes all scenes from the scene manager and resets the tools and undo history.
+	 *
+	 * Scenes are not saved and no files are touched on disk. Save everything before calling this.
+	 */
+	void ClearProject();
+
 	bool CheckTagName( const std::string& sTagName );
 
 	void UpdateScenes();
 
 	std::string GetSceneFilepath( const std::string& sSceneName );
 
-	inline const std::map<std::string, std::shared_ptr<Scion::Core::Scene>>& GetAllScenes() const { return m_mapScenes; }
+	inline const std::map<std::string, std::shared_ptr<Scion::Core::Scene>>& GetAllScenes() const
+	{
+		return m_mapScenes;
+	}
 
 	inline const std::string& GetCurrentTileset() const { return m_sCurrentTileset; }
 

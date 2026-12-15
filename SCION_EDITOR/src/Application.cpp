@@ -36,8 +36,10 @@
 #include "editor/displays/PackageDisplay.h"
 #include "editor/displays/ProjectSettingsDisplay.h"
 #include "editor/displays/ProfilerDisplay.h"
+#include "editor/displays/ProjectModals.h"
 
 #include "editor/scene/SceneManager.h"
+#include "editor/loaders/ProjectSwitcher.h"
 
 #include "editor/utilities/editor_textures.h"
 #include "editor/utilities/EditorState.h"
@@ -247,6 +249,7 @@ bool Application::InitApp()
 	mainRegistry.AddToContext( std::make_unique<Scion::Rendering::PickingTexture>( 640, 480 ) );
 
 	ADD_EVENT_HANDLER( Scion::Editor::Events::CloseEditorEvent, &Application::OnCloseEditor, *this );
+	ADD_EVENT_HANDLER( Scion::Editor::Events::ProjectSwitchRequestEvent, &Application::OnProjectSwitchRequest, *this );
 
 	// Register Meta Functions
 	RegisterEditorMetaFunctions();
@@ -257,6 +260,8 @@ bool Application::InitApp()
 	SCION_CRASH_LOGGER().SetProjectPath( pProjectInfo->GetProjectPath().string() );
 
 	mainRegistry.AddToContext( std::make_unique<Scion::Utilities::ThreadPool>( 6 ) );
+
+	UpdateWindowTitle();
 
 	return true;
 }
@@ -316,7 +321,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "play_button" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "play_button" )->SetBuiltIn( true );
 
 	if ( !assetManager.AddTextureFromMemory(
 			 "stop_button", EditorTextures::g_StopButton, EditorTextures::g_StopButtonSize ) )
@@ -325,7 +330,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "stop_button" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "stop_button" )->SetBuiltIn( true );
 
 	if ( !assetManager.AddTextureFromMemory(
 			 "music_icon", EditorTextures::g_MusicIcon, EditorTextures::g_MusicIconSize ) )
@@ -334,7 +339,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "music_icon" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "music_icon" )->SetBuiltIn( true );
 
 	if ( !assetManager.AddTextureFromMemory(
 			 "scene_icon", EditorTextures::g_SceneIcon, EditorTextures::g_SceneIconSize ) )
@@ -343,7 +348,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "scene_icon" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "scene_icon" )->SetBuiltIn( true );
 
 	// ====== Gizmo Textures Start ======
 
@@ -354,7 +359,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "S2D_x_axis_translate" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "S2D_x_axis_translate" )->SetBuiltIn( true );
 
 	if ( !assetManager.AddTextureFromMemory(
 			 "S2D_y_axis_translate", EditorTextures::g_YAxisArrow, EditorTextures::g_YAxisArrowSize ) )
@@ -363,7 +368,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "S2D_y_axis_translate" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "S2D_y_axis_translate" )->SetBuiltIn( true );
 
 	if ( !assetManager.AddTextureFromMemory(
 			 "S2D_x_axis_scale", EditorTextures::g_XAxisScale, EditorTextures::g_XAxisScaleSize ) )
@@ -372,7 +377,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "S2D_x_axis_scale" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "S2D_x_axis_scale" )->SetBuiltIn( true );
 
 	if ( !assetManager.AddTextureFromMemory(
 			 "S2D_y_axis_scale", EditorTextures::g_YAxisScale, EditorTextures::g_YAxisScaleSize ) )
@@ -381,7 +386,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "S2D_y_axis_scale" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "S2D_y_axis_scale" )->SetBuiltIn( true );
 
 	if ( !assetManager.AddTextureFromMemory(
 			 "S2D_rotate_tool", EditorTextures::g_RotateTool, EditorTextures::g_RotateToolSize ) )
@@ -390,7 +395,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "S2D_rotate_tool" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "S2D_rotate_tool" )->SetBuiltIn( true );
 
 	// ====== Gizmo Textures End   ======
 
@@ -402,7 +407,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "S2D_file_icon" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "S2D_file_icon" )->SetBuiltIn( true );
 
 	if ( !assetManager.AddTextureFromMemory(
 			 "S2D_music_icon", EditorTextures::g_MusicIcon, EditorTextures::g_MusicIconSize ) )
@@ -411,7 +416,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "S2D_music_icon" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "S2D_music_icon" )->SetBuiltIn( true );
 
 	if ( !assetManager.AddTextureFromMemory(
 			 "S2D_folder_icon", EditorTextures::g_FolderIcon, EditorTextures::g_FolderIconSize ) )
@@ -420,7 +425,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "S2D_folder_icon" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "S2D_folder_icon" )->SetBuiltIn( true );
 
 	if ( !assetManager.AddTextureFromMemory(
 			 "S2D_image_icon", EditorTextures::g_ImageIcon, EditorTextures::g_ImageIconSize ) )
@@ -429,7 +434,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "S2D_image_icon" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "S2D_image_icon" )->SetBuiltIn( true );
 	// ====== Content Display Textures End   ======
 
 	if ( !assetManager.AddTextureFromMemory(
@@ -439,7 +444,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "S2D_scion_logo" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "S2D_scion_logo" )->SetBuiltIn( true );
 
 	if ( !assetManager.AddTextureFromMemory(
 			 "ZZ_S2D_PlayerStart", EditorTextures::g_PlayerStart, EditorTextures::g_PlayerStartSize ) )
@@ -448,7 +453,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "ZZ_S2D_PlayerStart" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "ZZ_S2D_PlayerStart" )->SetBuiltIn( true );
 
 	if ( !assetManager.AddTextureFromMemory(
 			 "ZZ_S2D_default_player", EditorTextures::g_DefaultPlayer, EditorTextures::g_DefaultPlayerSize ) )
@@ -457,7 +462,7 @@ bool Application::LoadEditorTextures()
 		return false;
 	}
 
-	assetManager.GetTexture( "ZZ_S2D_default_player" )->SetIsEditorTexture( true );
+	assetManager.GetTexture( "ZZ_S2D_default_player" )->SetBuiltIn( true );
 
 	if ( !assetManager.AddCursorFromMemory(
 			 "ZZ_S2D_PanningCursor", EditorTextures::g_PanningCursor, EditorTextures::g_PanningCursorSize ) )
@@ -559,6 +564,9 @@ void Application::ProcessEvents()
 
 void Application::Update()
 {
+	// Runs before any ImGui drawing for the frame, so nothing is referencing the old project
+	ProcessProjectSwitch();
+
 	auto& mainRegistry = MAIN_REGISTRY();
 	auto& displayHolder = mainRegistry.GetContext<std::unique_ptr<DisplayHolder>>();
 
@@ -598,6 +606,9 @@ void Application::CleanUp()
 	auto& pEditorState = MAIN_REGISTRY().GetContext<EditorStatePtr>();
 	pEditorState->Save( *pProjectInfo );
 
+	// The scenes must be destroyed while the event dispatcher still exists
+	SCENE_MANAGER().ClearProject();
+
 	// Cleanup the registry before we shutdown sdl
 	MAIN_REGISTRY().CleanUp();
 
@@ -627,6 +638,7 @@ bool Application::CreateDisplays()
 
 	pDisplayHolder->displays.push_back( std::make_unique<ProjectSettingsDisplay>() );
 	pDisplayHolder->displays.push_back( std::make_unique<ProfilerDisplay>() );
+	pDisplayHolder->displays.push_back( std::make_unique<ProjectModals>() );
 
 	return true;
 }
@@ -740,13 +752,69 @@ void Application::RegisterEditorMetaFunctions()
 
 void Application::OnCloseEditor( Scion::Editor::Events::CloseEditorEvent& close )
 {
-	m_bIsRunning = !close.bClose;
+	if ( close.bClose )
+	{
+		m_bIsRunning = false;
+	}
+}
+
+void Application::OnProjectSwitchRequest( Scion::Editor::Events::ProjectSwitchRequestEvent& request )
+{
+	// Only one switch at a time
+	if ( m_pPendingSwitch )
+		return;
+
+	m_pPendingSwitch = std::make_unique<Scion::Editor::Events::ProjectSwitchRequestEvent>( request );
+	m_SwitchDelayFrames = 1;
+}
+
+void Application::ProcessProjectSwitch()
+{
+	if ( !m_pPendingSwitch )
+		return;
+
+	// Wait a frame so the modal can draw its busy state before the blocking switch
+	if ( m_SwitchDelayFrames > 0 )
+	{
+		--m_SwitchDelayFrames;
+		return;
+	}
+
+	const Scion::Editor::Events::ProjectSwitchRequestEvent request{ *m_pPendingSwitch };
+	m_pPendingSwitch.reset();
+
+	ProjectSwitcher switcher{};
+	const ProjectSwitchResult result{ request.eType == Events::EProjectSwitchType::Create
+										  ? switcher.CreateProject( request.sName, request.sPath )
+										  : switcher.OpenProject( request.sPath ) };
+
+	if ( result.bSuccess )
+	{
+		UpdateWindowTitle();
+	}
+
+	EVENT_DISPATCHER().EmitEvent(
+		Scion::Editor::Events::ProjectSwitchResultEvent{ .bSuccess = result.bSuccess, .sError = result.sError } );
+}
+
+void Application::UpdateWindowTitle()
+{
+	if ( !m_pWindow || !m_pWindow->GetWindow() )
+		return;
+
+	auto& pProjectInfo = MAIN_REGISTRY().GetContext<Scion::Core::ProjectInfoPtr>();
+	const std::string sTitle{ pProjectInfo->GetProjectName().empty() ? std::string{ "SCION 2D" }
+																	 : "SCION 2D - " + pProjectInfo->GetProjectName() };
+
+	SDL_SetWindowTitle( m_pWindow->GetWindow().get(), sTitle.c_str() );
 }
 
 Application::Application()
 	: m_pWindow{ nullptr }
 	, m_Event{}
 	, m_bIsRunning{ true }
+	, m_pPendingSwitch{ nullptr }
+	, m_SwitchDelayFrames{ 0 }
 {
 }
 
@@ -770,7 +838,12 @@ void Application::Run()
 		return;
 	}
 
-	InitApp();
+	if ( !InitApp() )
+	{
+		SCION_ERROR( "Failed to initialize the editor!" );
+		CleanUp();
+		return;
+	}
 
 	while ( m_bIsRunning )
 	{

@@ -23,8 +23,8 @@ struct AudioConfigInfo
 	bool bMusicVolumeOverrideEnabled{ false };
 	/* The amount to override the music channel. Percentage [0 - 100]. */
 	int musicVolumeOverride{ 100 };
+
 	/* The number of sound channels that have been allocated. */
-	/* */
 	bool UpdateSoundChannels(int numChannels);
 	bool EnableChannelOverride(int channel, bool bEnable);
 	bool SetChannelVolume(int channel, int volume);
@@ -164,6 +164,12 @@ class ProjectInfo
 	std::optional<fs::path> TryGetFolderPath( EProjectFolderType eFolderType );
 
 	/**
+	 * @brief Resets all project specific data back to the default constructed state.
+	 * The object itself stays valid so that existing references to it remain usable.
+	 */
+	void Reset();
+
+	/**
 	 * @brief Gets the pointer to the loaded icon texture, if available.
 	 * @return Raw pointer to the texture object.
 	 */
@@ -190,7 +196,7 @@ class ProjectInfo
 	/** @brief Sets the default scene name. */
 	inline void SetDefaultScene( const std::string& sDefaultScene ) { m_sDefaultScene = sDefaultScene; }
 	inline AudioConfigInfo& GetAudioConfig() { return m_AudioConfig; }
-	inline const AudioConfigInfo& GetAudioConfig() const{ return m_AudioConfig; }
+	inline const AudioConfigInfo& GetAudioConfig() const { return m_AudioConfig; }
 
 	/**
 	 * @brief Gets all project folder mappings.

@@ -105,6 +105,15 @@ void TileDetailsDisplay::DrawSpriteComponent( Scion::Core::ECS::SpriteComponent&
 	}
 }
 
+void TileDetailsDisplay::OnProjectChanged()
+{
+	m_SelectedLayer = -1;
+	m_DeleteLayer = -1;
+	m_sRenameLayerBuf.clear();
+	m_bRename = false;
+	m_bDeleteLayer = false;
+}
+
 TileDetailsDisplay::TileDetailsDisplay()
 	: m_SelectedLayer{ -1 }
 	, m_sRenameLayerBuf{}

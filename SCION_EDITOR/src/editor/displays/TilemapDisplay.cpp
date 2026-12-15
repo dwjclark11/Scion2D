@@ -523,6 +523,15 @@ TilemapDisplay::~TilemapDisplay()
 {
 }
 
+void TilemapDisplay::OnProjectChanged()
+{
+	m_bIsDirty = false;
+	m_pTilemapCam->Reset();
+
+	// Point the tools at the new current scene. This is a no-op when there is no current scene.
+	LoadNewScene();
+}
+
 void TilemapDisplay::Draw()
 {
 	if ( auto& pEditorState = MAIN_REGISTRY().GetContext<EditorStatePtr>() )

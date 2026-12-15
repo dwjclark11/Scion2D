@@ -33,6 +33,7 @@ class SceneHierarchyDisplay : public IDisplay
 
 	virtual void Update() override;
 	virtual void Draw() override;
+	virtual void OnProjectClosing() override;
 
   private:
 	bool OpenTreeNode( Scion::Core::ECS::Entity& entity );

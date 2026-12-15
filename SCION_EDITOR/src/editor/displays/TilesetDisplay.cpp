@@ -17,6 +17,12 @@
 
 namespace Scion::Editor
 {
+void TilesetDisplay::OnProjectChanged()
+{
+	m_sTileset.clear();
+	m_TableSelection.Reset();
+}
+
 void TilesetDisplay::DrawToolbar()
 {
 	auto& assetManager = ASSET_MANAGER();
@@ -156,10 +162,10 @@ void TilesetDisplay::Draw()
 
 						// We only want to do this when the selection changes!!
 						Scion::Core::GenerateUVsExt( tileData.sprite,
-													textureWidth,
-													textureHeight,
-													minCol * tileWidth / textureWidth,
-													minRow * tileHeight / textureHeight );
+													 textureWidth,
+													 textureHeight,
+													 minCol * tileWidth / textureWidth,
+													 minRow * tileHeight / textureHeight );
 					}
 				}
 

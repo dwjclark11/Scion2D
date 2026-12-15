@@ -79,6 +79,17 @@ class AbstractTool
 	 */
 	bool SetupTool( SceneObject* pSceneObject, Scion::Rendering::Camera2D* pCamera );
 
+	/*
+	 * @brief Releases the scene, registry and camera pointers. Used when a project is closed.
+	 */
+	inline void ClearSceneReferences()
+	{
+		m_pCurrentScene = nullptr;
+		m_pRegistry = nullptr;
+		m_pCamera = nullptr;
+		ResetSelectedEntity();
+	}
+
 	inline void SetRelativeCoords( const glm::vec2& relativeCoords ) { m_GUIRelativeCoords = relativeCoords; }
 	inline void SetCursorCoords( const glm::vec2& cursorCoords ) { m_GUICursorCoords = cursorCoords; }
 	inline void SetWindowPos( const glm::vec2& windowPos ) { m_WindowPos = windowPos; }

@@ -202,10 +202,14 @@ bool ProjectLoader::LoadProject( const std::string& sFilepath )
 	auto optContentFolderPath = pProjectInfo->TryGetFolderPath( Scion::Core::EProjectFolderType::Content );
 	SCION_ASSERT( optContentFolderPath && "Content folder not set correctly in project info." );
 
-	// Check to see if there is a main lua path
-	if ( projectData.HasMember( "main_lua_script" ) )
+	// Check to see if there is a main lua path. Older project files were created with the "main_lua_file" key.
+	const char* pMainLuaKey{ projectData.HasMember( "main_lua_script" )
+								 ? "main_lua_script"
+								 : ( projectData.HasMember( "main_lua_file" ) ? "main_lua_file" : nullptr ) };
+
+	if ( pMainLuaKey )
 	{
-		auto mainLuaScript = *optContentFolderPath / projectData[ "main_lua_script" ].GetString();
+		auto mainLuaScript = *optContentFolderPath / projectData[ pMainLuaKey ].GetString();
 		if ( !fs::exists( mainLuaScript ) )
 		{
 			SCION_ERROR( "Failed to set main lua script path. [{}] does not exist.", mainLuaScript.string() );
@@ -213,6 +217,13 @@ bool ProjectLoader::LoadProject( const std::string& sFilepath )
 		}
 
 		pProjectInfo->SetMainLuaScriptPath( mainLuaScript );
+	}
+	else
+	{
+		// The project folders were verified above, main.lua is always in the scripts folder.
+		auto optScriptsFolder = pProjectInfo->TryGetFolderPath( Scion::Core::EProjectFolderType::Scripts );
+		SCION_ASSERT( optScriptsFolder && "Scripts folder not set correctly in project info." );
+		pProjectInfo->SetMainLuaScriptPath( *optScriptsFolder / "main.lua" );
 	}
 
 	// Check to see if there is a file icon and load it
@@ -579,7 +590,7 @@ bool ProjectLoader::SaveLoadedProject( const Scion::Core::ProjectInfo& projectIn
 	pSerializer->StartNewArray( "textures" );
 	for ( const auto& [ sName, pTexture ] : assetManager.GetAllTextures() )
 	{
-		if ( !pTexture || pTexture->IsEditorTexture() )
+		if ( !pTexture || pTexture->IsBuiltIn() )
 			continue;
 
 		// Get Relative to assets path
@@ -749,7 +760,7 @@ bool ProjectLoader::CreateProjectFile( const std::string& sProjectName, const st
 
 	pSerializer->StartNewObject( "project_data" )
 		.AddKeyValuePair( "project_name", sProjectName )
-		.AddKeyValuePair( "main_lua_file", sMainLuaScript.substr( sMainLuaScript.find( SCRIPTS ) ) )
+		.AddKeyValuePair( "main_lua_script", sMainLuaScript.substr( sMainLuaScript.find( SCRIPTS ) ) )
 		.AddKeyValuePair( "game_type", std::string{ "No Type" } )
 		.StartNewObject( "assets" )
 		.StartNewArray( "textures" )

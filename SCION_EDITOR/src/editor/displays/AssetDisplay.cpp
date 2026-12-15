@@ -545,6 +545,15 @@ void AssetDisplay::Update()
 {
 }
 
+void AssetDisplay::OnProjectChanged()
+{
+	m_sSelectedAssetName.clear();
+	m_SelectedID = -1;
+	m_bRename = false;
+	m_sRenameBuf.clear();
+	m_bOpenAddAssetModal = false;
+}
+
 void AssetDisplay::DrawToolbar()
 {
 	ImGui::Separator();

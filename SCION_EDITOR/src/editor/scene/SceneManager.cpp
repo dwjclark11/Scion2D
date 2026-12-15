@@ -178,6 +178,40 @@ bool EditorSceneManager::SaveAllScenes()
 	return bSuccess;
 }
 
+void EditorSceneManager::ClearProject()
+{
+	// Tools and commands hold pointers into the scenes. Release them before the scenes are destroyed.
+	if ( m_pToolManager )
+	{
+		m_pToolManager->ClearProjectState();
+	}
+
+	if ( m_pCommandManager )
+	{
+		m_pCommandManager->Clear();
+	}
+
+	for ( auto& [ sName, pScene ] : m_mapScenes )
+	{
+		if ( !pScene )
+			continue;
+
+		if ( pScene->IsLoaded() )
+		{
+			pScene->UnloadScene( false );
+		}
+
+		if ( auto* pSceneObject = dynamic_cast<SceneObject*>( pScene.get() ) )
+		{
+			pSceneObject->ClearRuntimeScene();
+		}
+	}
+
+	m_mapScenes.clear();
+	m_sCurrentScene.clear();
+	m_sCurrentTileset.clear();
+}
+
 bool EditorSceneManager::CheckTagName( const std::string& sTagName )
 {
 	if ( auto pScene = GetCurrentScene() )

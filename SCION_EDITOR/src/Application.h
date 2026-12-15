@@ -9,7 +9,8 @@ class Window;
 namespace Scion::Editor::Events
 {
 struct CloseEditorEvent;
-}
+struct ProjectSwitchRequestEvent;
+} // namespace Scion::Editor::Events
 
 namespace Scion::Editor
 {
@@ -39,6 +40,9 @@ class Application
 	void RegisterEditorMetaFunctions();
 
 	void OnCloseEditor( Scion::Editor::Events::CloseEditorEvent& close );
+	void OnProjectSwitchRequest( Scion::Editor::Events::ProjectSwitchRequestEvent& request );
+	void ProcessProjectSwitch();
+	void UpdateWindowTitle();
 
 	Application();
 	~Application() = default;
@@ -51,5 +55,9 @@ class Application
 
 	SDL_Event m_Event;
 	bool m_bIsRunning;
+
+	// A switch requested while drawing is run from Update. The extra frame lets the modal draw its busy state.
+	std::unique_ptr<Scion::Editor::Events::ProjectSwitchRequestEvent> m_pPendingSwitch;
+	int m_SwitchDelayFrames;
 };
 } // namespace Scion::Editor

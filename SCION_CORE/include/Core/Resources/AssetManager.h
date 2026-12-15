@@ -39,6 +39,12 @@ class AssetManager
 	bool CreateDefaultFonts();
 
 	/*
+	 * @brief Removes the loaded assets from memory. Built-in textures, default fonts, shaders and
+	 * cursors are kept. No files are touched on disk.
+	 */
+	void ClearAssets();
+
+	/*
 	 * @brief Checks to see if the texture exists, and if not, creates and loads the texture into the
 	 * asset manager.
 	 * @param An std::string for the texture name to be use as the key.

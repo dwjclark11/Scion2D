@@ -9,7 +9,7 @@ namespace ECS
 {
 struct SpriteComponent;
 }
-} // namespace Scion::Core::ECS
+} // namespace Scion::Core
 
 namespace Scion::Editor
 {
@@ -21,6 +21,7 @@ class TileDetailsDisplay : public IDisplay
 	virtual ~TileDetailsDisplay();
 
 	virtual void Draw() override;
+	virtual void OnProjectChanged() override;
 
   private:
 	void DrawSpriteComponent( Scion::Core::ECS::SpriteComponent& sprite, Scion::Core::Scene* pScene );
