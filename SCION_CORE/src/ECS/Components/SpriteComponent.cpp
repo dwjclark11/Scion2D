@@ -94,6 +94,8 @@ void Scion::Core::ECS::SpriteComponent::CreateSpriteLuaBind( sol::state& lua )
 		&SpriteComponent::uvs,
 		"color",
 		&SpriteComponent::color,
+		"renderOffset",
+		&SpriteComponent::renderOffset,
 		"generateUVs",
 		[ & ]( SpriteComponent& sprite ) {
 			auto pTexture = assetManager.GetTexture( sprite.sTextureName );

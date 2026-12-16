@@ -51,6 +51,8 @@ struct SpriteComponent
 	float texelOffsetX{ 0.f };
 	/* The size of a texel for the y axis based on the width of the texture. */
 	float texelOffsetY{ 0.f };
+	/* Visual offset applied to the sprite without changing its physics-controlled transform. */
+	glm::vec2 renderOffset{ 0.f };
 
 	bool bFlipX{ false };
 	bool bFlipY{ false };

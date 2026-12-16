@@ -35,11 +35,13 @@ void FollowCamera::Update()
 
 	float halfSpriteW{ 0.f };
 	float halfSpriteH{ 0.f };
-	
+	glm::vec2 renderOffset{ 0.f };
+
 	if ( auto* pSprite = m_Entity.TryGetComponent<SpriteComponent>() )
 	{
 		halfSpriteW = pSprite->width * transform.scale.x * 0.5f;
 		halfSpriteH = pSprite->height * transform.scale.y * 0.5f;
+		renderOffset = pSprite->renderOffset;
 	}
 
 	float camScale = m_Params.scale;
@@ -59,8 +61,8 @@ void FollowCamera::Update()
 	float halfH = scaledCamHeight * 0.5f;
 
 	// Center camera on entity in WORLD coordinates
-	newCamPosition.x = ( transform.position.x * transform.scale.x + halfSpriteW ) - halfW;
-	newCamPosition.y = ( transform.position.y * transform.scale.y + halfSpriteH ) - halfH;
+	newCamPosition.x = ( transform.position.x + renderOffset.x * transform.scale.x + halfSpriteW ) - halfW;
+	newCamPosition.y = ( transform.position.y + renderOffset.y * transform.scale.y + halfSpriteH ) - halfH;
 
 	float minX = m_Params.minX;
 	float maxX = m_Params.maxX - scaledCamWidth;
