@@ -4,6 +4,7 @@
 #include "Core/ECS/MainRegistry.h"
 #include "Core/Resources/AssetManager.h"
 #include "Core/CoreUtilities/CoreUtilities.h"
+#include "Core/CoreUtilities/ProjectInfo.h"
 #include "Rendering/Core/BatchRenderer.h"
 #include "Rendering/Core/Camera2D.h"
 #include <Rendering/Essentials/Shader.h>
@@ -12,8 +13,6 @@
 #include "editor/scene/SceneObject.h"
 
 #include "ScionUtilities/MathUtilities.h"
-
-constexpr int MOUSE_SPRITE_LAYER = 10;
 
 using namespace Scion::Core::ECS;
 
@@ -92,7 +91,7 @@ void TileTool::DrawMouseSprite()
 	const auto pTexture = MAIN_REGISTRY().GetAssetManager().GetTexture( sprite.sTextureName );
 	if ( pTexture )
 		m_pBatchRenderer->AddSprite(
-			position, uvs, pTexture->GetID(), MOUSE_SPRITE_LAYER, glm::mat4{ 1.f }, sprite.color );
+			position, uvs, pTexture->GetID(), Scion::Core::PREVIEW_SPRITE_LAYER, glm::mat4{ 1.f }, sprite.color );
 
 	m_pBatchRenderer->End();
 	m_pBatchRenderer->Render();
@@ -225,7 +224,9 @@ const bool TileTool::SpriteValid() const
 
 const bool TileTool::CanDrawOrCreate() const
 {
+	auto& pProjectInfo = MAIN_REGISTRY().GetContext<Scion::Core::ProjectInfoPtr>();
+
 	return IsActivated() && !OutOfBounds() && IsOverTilemapWindow() && SpriteValid() && m_pCurrentScene &&
-		   m_pCurrentScene->HasTileLayers();
+		   !pProjectInfo->GetSpriteLayers().IsEmpty();
 }
 } // namespace Scion::Editor

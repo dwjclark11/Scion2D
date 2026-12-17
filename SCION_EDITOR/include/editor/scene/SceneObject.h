@@ -3,6 +3,14 @@
 #include "editor/utilities/EditorUtilities.h"
 #include "editor/scene/SceneFolderManager.h"
 
+#include <unordered_map>
+#include <unordered_set>
+
+namespace Scion::Core
+{
+class SpriteLayers;
+}
+
 namespace Scion::Editor::Events
 {
 struct NameChangeEvent;
@@ -24,6 +32,17 @@ struct SceneRuntimeData
 	std::string sSceneName;
 	std::string sDefaultMusic;
 	Scion::Core::Canvas canvas;
+};
+
+/*
+ * Scenes used to store their own list of layers where the layer value was the index in that list.
+ * This is only kept until the scene is migrated to the project layers and saved.
+ */
+struct LegacySceneLayer
+{
+	std::string sLayerName{};
+	bool bVisible{ true };
+	int index{ 0 };
 };
 
 struct SceneExportFiles
@@ -75,14 +94,31 @@ class SceneObject : public Scion::Core::Scene
 
 	// Scene Tilemap Layer functions
 	/*
-	 * @brief Adds a new layer to the scene tilemap layers.
+	 * @brief Deletes all of the tiles (never game objects) that are on the desired layer value.
+	 * The deletion can be undone. The layer definition in the project is not changed.
 	 */
-	void AddNewLayer();
+	bool ClearTileLayer( int layer );
 
 	/*
-	 * @brief Deletes the desired layer and removes all entities from the registry.
+	 * @brief Tile layers that are hidden in the editor. This is saved with the scene and is not game data.
 	 */
-	bool DeleteLayer( int layer );
+	inline const std::unordered_set<int>& GetHiddenTileLayers() const { return m_HiddenTileLayers; }
+	bool IsTileLayerHidden( int layer ) const;
+	void SetTileLayerHidden( int layer, bool bHidden );
+
+	/*
+	 * @brief Old scenes stored their own layers. These functions move those layers into the
+	 * project layers. The tiles are remapped by layer name when the scene loads.
+	 */
+	inline bool HasLegacyLayers() const { return !m_LegacyLayers.empty(); }
+	inline const std::vector<LegacySceneLayer>& GetLegacyLayers() const { return m_LegacyLayers; }
+
+	/*
+	 * @brief Maps each legacy layer to a project layer by name. Layers that are missing from the project are added.
+	 * Layers that were hidden in the old scene are added to the hidden tile layers.
+	 * @return Returns true if the scene had legacy layers to migrate.
+	 */
+	bool MigrateLegacyLayers( Scion::Core::SpriteLayers& projectLayers );
 
 	/**
 	 * @brief Adds a new game object to the scene with a unique name and a default TransformComponent.
@@ -174,6 +210,8 @@ class SceneObject : public Scion::Core::Scene
 
   private:
 	void OnEntityNameChanges( Scion::Editor::Events::NameChangeEvent& nameChange );
+	void EnsureLegacyLayersMigrated();
+	void ApplyLegacyLayerRemap( Scion::Core::ECS::Registry& registry );
 
   private:
 	/* The runtime registry. This registry starts with the current scene's data;
@@ -184,6 +222,11 @@ class SceneObject : public Scion::Core::Scene
 	std::map<std::string, entt::entity> m_mapTagToEntity;
 
 	SceneFolderManager m_FolderManager;
+
+	std::unordered_set<int> m_HiddenTileLayers;
+	std::vector<LegacySceneLayer> m_LegacyLayers;
+	/* Old layer index to the project layer value. Only filled while the scene still has legacy layers. */
+	std::unordered_map<int, int> m_LegacyLayerRemap;
 };
 
 } // namespace Scion::Editor

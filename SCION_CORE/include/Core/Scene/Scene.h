@@ -45,24 +45,6 @@ class Scene
 	virtual bool UnloadScene( bool bSaveScene = true );
 
 	/*
-	 * @brief Tries to add a specific layer and set it's visibility.
-	 * If the layer already exists, it will do nothing.
-	 * @param std::string for the layer name.
-	 * @param bool to set the visibility of the layer.
-	 */
-	int AddLayer( const std::string& sLayerName, bool bVisible );
-
-	int AddLayer( const Scion::Utilities::SpriteLayerParams& layerParam );
-
-	/*
-	 * @brief Checks to see if the layer already exists in the scene.
-	 * To be used when trying to adjust the name of the layer to prevent layers with duplicate names.
-	 * @param Takes in a string for the layer to check.
-	 * @return Returns true if that layer does not exist, false otherwise.
-	 */
-	bool CheckLayerName( const std::string& sLayerName );
-
-	/*
 	 * @brief Tries to save the scene. This differs from the unload function
 	 * because it does not set the loaded flag or clear the registry.
 	 * @return Returns true if successful, false otherwise.
@@ -78,12 +60,6 @@ class Scene
 	inline const std::string& GetSceneDataPath() { return m_sSceneDataPath; }
 	inline EMapType GetMapType() const { return m_eMapType; }
 	inline bool IsLoaded() const { return m_bSceneLoaded; }
-	/*
-	 * @brief Checks to see if there are any layers in the scenes tilemap.
-	 * @return Returns true if there are layers present, false otherwise.
-	 */
-	inline bool HasTileLayers() const { return !m_LayerParams.empty(); }
-	inline std::vector<Scion::Utilities::SpriteLayerParams>& GetLayerParams() { return m_LayerParams; }
 
 	inline PlayerStart& GetPlayerStart() { return m_PlayerStart; }
 	inline bool IsPlayerStartEnabled() const { return m_bUsePlayerStart; }
@@ -98,7 +74,7 @@ class Scene
 	virtual bool SaveSceneData( bool bOverride = false );
 
 	void SetCanvasOffset();
-	
+
   protected:
 	/* The registry that is used in the tilemap editor and the scene hierarchy. */
 	Scion::Core::ECS::Registry m_Registry;
@@ -121,8 +97,6 @@ class Scene
 
 	/* The type of map to create tiles. Iso or regular grid. */
 	EMapType m_eMapType;
-
-	std::vector<Scion::Utilities::SpriteLayerParams> m_LayerParams;
 
 	PlayerStart m_PlayerStart;
 };

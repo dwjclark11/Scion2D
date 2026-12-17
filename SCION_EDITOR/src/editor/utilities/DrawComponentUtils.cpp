@@ -2,6 +2,7 @@
 #include "Core/ECS/MainRegistry.h"
 #include "Core/Resources/AssetManager.h"
 #include "Core/CoreUtilities/CoreUtilities.h"
+#include "Core/CoreUtilities/ProjectInfo.h"
 #include "Core/Events/EventDispatcher.h"
 #include "ScionUtilities/ScionUtilities.h"
 #include "Rendering/Essentials/Texture.h"
@@ -14,9 +15,43 @@
 #include "editor/scene/SceneManager.h"
 #include "editor/scene/SceneObject.h"
 
+#include <fmt/format.h>
+
 using namespace Scion::Utilities;
 using namespace Scion::Physics;
 using namespace Scion::Core::ECS;
+
+// Lets the user pick a project layer by name. The sprite still stores the layer value.
+static void DrawSpriteLayerCombo( SpriteComponent& sprite )
+{
+	auto& pProjectInfo = MAIN_REGISTRY().GetContext<Scion::Core::ProjectInfoPtr>();
+	const auto& spriteLayers = pProjectInfo->GetSpriteLayers();
+
+	const auto* pCurrentLayer = spriteLayers.FindByValue( sprite.layer );
+	const std::string sPreview{ pCurrentLayer
+									? fmt::format( "{} ({})", pCurrentLayer->sLayerName, pCurrentLayer->layer )
+									: fmt::format( "Undefined ({})", sprite.layer ) };
+
+	if ( ImGui::BeginCombo( "##layer", sPreview.c_str() ) )
+	{
+		// A value without a layer stays selectable so it is not lost by opening the drop down.
+		if ( !pCurrentLayer )
+		{
+			ImGui::Selectable( sPreview.c_str(), true );
+		}
+
+		for ( const auto& layer : spriteLayers.GetLayers() )
+		{
+			const std::string sItem{ fmt::format( "{} ({})", layer.sLayerName, layer.layer ) };
+			if ( ImGui::Selectable( sItem.c_str(), layer.layer == sprite.layer ) )
+			{
+				sprite.layer = layer.layer;
+			}
+		}
+
+		ImGui::EndCombo();
+	}
+}
 
 static constexpr std::string GetPhysicsBodyDescription( RigidBodyType eType )
 {
@@ -163,11 +198,8 @@ void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::SpriteComponent& 
 		}
 
 		ImGui::InlineLabel( "layer" );
-		ImGui::ItemToolTip( "Z-Index in which to draw the sprite." );
-		if ( ImGui::InputInt( "##layer", &sprite.layer, 1, 1 ) )
-		{
-			sprite.layer = std::clamp( sprite.layer, 0, 255 );
-		}
+		ImGui::ItemToolTip( "The project layer the sprite is drawn on. Layers are edited in the Project Settings." );
+		DrawSpriteLayerCombo( sprite );
 
 		ImGui::InlineLabel( "start pos" );
 		ImGui::ItemToolTip( "The index positions where we want to start our UV calculations." );

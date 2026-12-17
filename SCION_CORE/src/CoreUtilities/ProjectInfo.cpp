@@ -110,6 +110,7 @@ void ProjectInfo::Reset()
 	}
 
 	m_AudioConfig = AudioConfigInfo{};
+	m_SpriteLayers.Clear();
 
 	m_mapProjectFolderPaths.clear();
 	m_ProjectPath.clear();

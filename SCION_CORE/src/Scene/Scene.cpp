@@ -150,48 +150,6 @@ bool Scene::UnloadScene( bool bSaveScene )
 	return true;
 }
 
-int Scene::AddLayer( const std::string& sLayerName, bool bVisible )
-{
-	if ( !CheckLayerName( sLayerName ) )
-	{
-		// SCION_ERROR( "Failed to add layer [{}] - Already exists.", sLayerName );
-		return static_cast<int>( m_LayerParams.size() );
-	}
-
-	auto& spriteLayer = m_LayerParams.emplace_back(
-		Scion::Utilities::SpriteLayerParams{ .sLayerName = sLayerName, .bVisible = bVisible } );
-	spriteLayer.layer = static_cast<int>( m_LayerParams.size() ) - 1;
-
-	return static_cast<int>( m_LayerParams.size() );
-}
-
-int Scene::AddLayer( const Scion::Utilities::SpriteLayerParams& layerParam )
-{
-	auto layerItr =
-		std::ranges::find_if( m_LayerParams, [ &layerParam ]( const auto& lp ) { return lp == layerParam; } );
-
-	SCION_ASSERT( layerItr == m_LayerParams.end() && "Layer already exists!" );
-
-	if ( layerItr != m_LayerParams.end() )
-	{
-		SCION_ERROR( "The layer [{]] already exists", layerParam.sLayerName );
-		return -1;
-	}
-
-	m_LayerParams.push_back( layerParam );
-
-	std::ranges::sort( m_LayerParams, []( const auto& a, const auto& b ) { return a.layer < b.layer; } );
-
-	return 1;
-}
-
-bool Scene::CheckLayerName( const std::string& sLayerName )
-{
-	return Scion::Utilities::CheckContainsValue(
-		m_LayerParams,
-		[ & ]( Scion::Utilities::SpriteLayerParams& spriteLayer ) { return spriteLayer.sLayerName == sLayerName; } );
-}
-
 bool Scene::LoadSceneData()
 {
 	std::error_code ec;
@@ -327,15 +285,7 @@ bool Scene::LoadSceneData()
 		m_sDefaultMusic = sceneData[ "defaultMusic" ].GetString();
 	}
 
-	SCION_ASSERT( sceneData.HasMember( "sprite_layers" ) && "Sprite layers must be a part of scene data" );
-	const rapidjson::Value& spriteLayers = sceneData[ "sprite_layers" ];
-	for ( const auto& layer : spriteLayers.GetArray() )
-	{
-		std::string sLayerName = layer[ "layerName" ].GetString();
-		bool bVisible = layer[ "bVisible" ].GetBool();
-
-		AddLayer( sLayerName, bVisible );
-	}
+	// Render layers live in the project now. Old scenes may still have sprite_layers, it is ignored here.
 
 	return true;
 }
@@ -397,19 +347,9 @@ bool Scene::SaveSceneData( bool bOverride )
 		.StartNewObject( "position" )
 		.AddKeyValuePair( "x", playerStartPosition.x )
 		.AddKeyValuePair( "y", playerStartPosition.y )
-		.EndObject() // Player start position
-		.EndObject() // Player Start
-		.StartNewArray( "sprite_layers" );
+		.EndObject()  // Player start position
+		.EndObject(); // Player Start
 
-	for ( const auto& layer : m_LayerParams )
-	{
-		pSerializer->StartNewObject()
-			.AddKeyValuePair( "layerName", layer.sLayerName )
-			.AddKeyValuePair( "bVisible", layer.bVisible )
-			.EndObject();
-	}
-
-	pSerializer->EndArray();  // Sprite Layers
 	pSerializer->EndObject(); // Scene  data
 
 	bool bSuccess{ true };

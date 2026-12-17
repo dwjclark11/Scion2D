@@ -40,6 +40,9 @@ struct EditorState
 	bool bShowAnimations{ false };
 	bool bEnableGridsnap{ true };
 
+	/* One time request for the Project Settings to jump to a category. Not saved. */
+	std::string sRequestedSettingsCategory{};
+
 	bool Save( Scion::Core::ProjectInfo& projectInfo );
 	bool Load( Scion::Core::ProjectInfo& projectInfo );
 	bool ImportState( const std::string& sImportedStateFile, Scion::Core::ProjectInfo& projectInfo );

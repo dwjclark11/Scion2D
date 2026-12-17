@@ -7,13 +7,11 @@
 namespace Scion::Editor
 {
 using UndoableCommands = VarCommands<CreateTileToolAddCmd, CreateTileToolRemoveCmd, RectToolAddTilesCmd,
-									 RectToolRemoveTilesCmd, RemoveTileLayerCmd, AddTileLayerCmd,
-									 ChangeTileLayerNameCmd, MoveTileLayerCmd /* Add other command types */>;
+									 RectToolRemoveTilesCmd, ClearTileLayerCmd /* Add other command types */>;
 
 class CommandManager
 	: public AbstractCommandManager<CreateTileToolAddCmd, CreateTileToolRemoveCmd, RectToolAddTilesCmd,
-									RectToolRemoveTilesCmd, RemoveTileLayerCmd, AddTileLayerCmd, ChangeTileLayerNameCmd,
-									MoveTileLayerCmd /* Add other command types */>
+									RectToolRemoveTilesCmd, ClearTileLayerCmd /* Add other command types */>
 {
   public:
 	~CommandManager() = default;

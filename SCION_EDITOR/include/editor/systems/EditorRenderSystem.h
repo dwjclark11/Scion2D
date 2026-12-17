@@ -1,4 +1,5 @@
 #pragma once
+#include <unordered_set>
 
 namespace Scion::Core
 {
@@ -14,11 +15,6 @@ class Camera2D;
 class SpriteBatchRenderer;
 } // namespace Scion::Rendering
 
-namespace Scion::Utilities
-{
-struct SpriteLayerParams;
-}
-
 namespace Scion::Editor
 {
 
@@ -31,10 +27,10 @@ class EditorRenderSystem
 	/*
 	 * @brief Loops through all of the entities in the registry that have a sprite
 	 * and transform component. Applies all the necessary transformations and adds them
-	 * to a Batch to be rendered.
+	 * to a Batch to be rendered. Tiles on a hidden layer are skipped, nothing else is.
 	 */
 	void Update( Scion::Core::ECS::Registry& registry, Scion::Rendering::Camera2D& camera,
-				 const std::vector<Scion::Utilities::SpriteLayerParams>& layerFilters = {} );
+				 const std::unordered_set<int>& hiddenLayers = {} );
 
   private:
 	std::unique_ptr<Scion::Rendering::SpriteBatchRenderer> m_pBatchRenderer;

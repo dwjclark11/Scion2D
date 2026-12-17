@@ -216,106 +216,164 @@ void SceneObject::ClearRuntimeScene()
 	m_pRuntimeData.reset();
 }
 
-void SceneObject::AddNewLayer()
+bool SceneObject::ClearTileLayer( int layer )
 {
-	bool bCheckLayer{ true };
-	size_t currentLayer{ 0 };
-	while ( bCheckLayer )
-	{
-		auto hasLayerItr = std::ranges::find_if( m_LayerParams, [ & ]( const auto& layerParam ) {
-			return layerParam.sLayerName == fmt::format( "NewLayer_{}", currentLayer );
-		} );
-
-		if ( hasLayerItr != m_LayerParams.end() )
-		{
-			++currentLayer;
-		}
-		else
-		{
-			bCheckLayer = false;
-		}
-	}
-
-	const Scion::Utilities::SpriteLayerParams spriteLayerParams{
-		.sLayerName = fmt::format( "NewLayer_{}", currentLayer ), .layer = static_cast<int>( m_LayerParams.size() ) };
-
-	m_LayerParams.emplace_back( spriteLayerParams );
-
-	auto addTileLayerCmd =
-		UndoableCommands{ AddTileLayerCmd{ .pSceneObject = this, .spriteLayerParams = spriteLayerParams } };
-
-	COMMAND_MANAGER().Execute( addTileLayerCmd );
-}
-
-bool SceneObject::DeleteLayer( int layer )
-{
-	SCION_ASSERT( !m_LayerParams.empty() && "Layer params should not be empty." );
-	SCION_ASSERT( m_LayerParams.size() > layer && "Layer is outside of the range." );
-
-	auto copySpriteLayer = m_LayerParams[ layer ];
-
-	m_LayerParams.erase( m_LayerParams.begin() + layer );
-
-	// Drop all layers above removed layer down by 1
-	for ( auto& spriteLayer : m_LayerParams )
-	{
-		if ( spriteLayer.layer > layer )
-		{
-			spriteLayer.layer -= 1;
-		}
-	}
-
 	std::vector<Tile> removedTiles{};
 	auto view = m_Registry.GetRegistry().view<TileComponent, SpriteComponent>();
 	for ( auto entity : view )
 	{
 		Entity ent{ &m_Registry, entity };
-		auto& sprite = ent.GetComponent<SpriteComponent>();
-		if ( sprite.layer == layer )
+		if ( ent.GetComponent<SpriteComponent>().layer != layer )
+			continue;
+
+		Tile removedTile{};
+		removedTile.transform = ent.GetComponent<TransformComponent>();
+		removedTile.sprite = ent.GetComponent<SpriteComponent>();
+
+		if ( auto* boxCollider = ent.TryGetComponent<BoxColliderComponent>() )
 		{
-			Tile removedTile{};
-			removedTile.transform = ent.GetComponent<TransformComponent>();
-			removedTile.sprite = ent.GetComponent<SpriteComponent>();
-
-			if ( auto* boxCollider = ent.TryGetComponent<BoxColliderComponent>() )
-			{
-				removedTile.bCollider = true;
-				removedTile.boxCollider = *boxCollider;
-			}
-
-			if ( auto* circleCollider = ent.TryGetComponent<CircleColliderComponent>() )
-			{
-				removedTile.bCircle = true;
-				removedTile.circleCollider = *circleCollider;
-			}
-
-			if ( auto* animation = ent.TryGetComponent<AnimationComponent>() )
-			{
-				removedTile.bAnimation = true;
-				removedTile.animation = *animation;
-			}
-
-			if ( auto* physics = ent.TryGetComponent<PhysicsComponent>() )
-			{
-				removedTile.bPhysics = true;
-				removedTile.physics = *physics;
-			}
-
-			ent.Destroy();
-			removedTiles.push_back( removedTile );
+			removedTile.bCollider = true;
+			removedTile.boxCollider = *boxCollider;
 		}
-		else if ( sprite.layer > layer ) // Drop the layer down if greater.
+
+		if ( auto* circleCollider = ent.TryGetComponent<CircleColliderComponent>() )
 		{
-			sprite.layer -= 1;
+			removedTile.bCircle = true;
+			removedTile.circleCollider = *circleCollider;
 		}
+
+		if ( auto* animation = ent.TryGetComponent<AnimationComponent>() )
+		{
+			removedTile.bAnimation = true;
+			removedTile.animation = *animation;
+		}
+
+		if ( auto* physics = ent.TryGetComponent<PhysicsComponent>() )
+		{
+			removedTile.bPhysics = true;
+			removedTile.physics = *physics;
+		}
+
+		ent.Destroy();
+		removedTiles.push_back( removedTile );
 	}
 
-	auto removeTileLayerCmd = UndoableCommands{ RemoveTileLayerCmd{
-		.pSceneObject = this, .tilesRemoved = removedTiles, .spriteLayerParams = copySpriteLayer } };
+	// Nothing was on the layer, so there is nothing to undo.
+	if ( removedTiles.empty() )
+		return true;
 
-	COMMAND_MANAGER().Execute( removeTileLayerCmd );
+	auto clearTileLayerCmd =
+		UndoableCommands{ ClearTileLayerCmd{ .pSceneObject = this, .tilesRemoved = removedTiles, .layer = layer } };
+
+	COMMAND_MANAGER().Execute( clearTileLayerCmd );
 
 	return true;
+}
+
+bool SceneObject::IsTileLayerHidden( int layer ) const
+{
+	return m_HiddenTileLayers.contains( layer );
+}
+
+void SceneObject::SetTileLayerHidden( int layer, bool bHidden )
+{
+	if ( bHidden )
+	{
+		m_HiddenTileLayers.insert( layer );
+	}
+	else
+	{
+		m_HiddenTileLayers.erase( layer );
+	}
+}
+
+bool SceneObject::MigrateLegacyLayers( Scion::Core::SpriteLayers& projectLayers )
+{
+	if ( m_LegacyLayers.empty() )
+		return false;
+
+	m_LegacyLayerRemap.clear();
+
+	std::unordered_set<int> usedValues{};
+	std::string sReport{};
+
+	for ( const auto& legacyLayer : m_LegacyLayers )
+	{
+		const std::string sName{ SpriteLayers::SanitizeName( legacyLayer.sLayerName ) };
+		const auto* pExisting = projectLayers.FindByName( sName );
+		int newValue{ -1 };
+		bool bAdded{ false };
+
+		if ( pExisting && !usedValues.contains( pExisting->layer ) )
+		{
+			newValue = pExisting->layer;
+		}
+		else
+		{
+			// Either the name is new to the project, or two layers in this scene collapse to the same name.
+			const std::string sNewName{ pExisting ? projectLayers.MakeUniqueName( sName ) : sName };
+
+			std::string sError{};
+			int value{ legacyLayer.index };
+			if ( !projectLayers.IsValidValue( value, sError ) )
+			{
+				value = projectLayers.GetNextFreeValue();
+			}
+
+			if ( value < 0 || !projectLayers.AddLayer( sNewName, value, sError ) )
+			{
+				SCION_ERROR( "Failed to migrate layer [{}] in scene [{}]. {}", sName, m_sSceneName, sError );
+				continue;
+			}
+
+			newValue = value;
+			bAdded = true;
+		}
+
+		usedValues.insert( newValue );
+		m_LegacyLayerRemap[ legacyLayer.index ] = newValue;
+
+		if ( !legacyLayer.bVisible )
+		{
+			m_HiddenTileLayers.insert( newValue );
+		}
+
+		sReport += fmt::format( "\n\t[{}] {} -> {}{}{}",
+								legacyLayer.sLayerName,
+								legacyLayer.index,
+								newValue,
+								bAdded ? " (added to project)" : "",
+								legacyLayer.bVisible ? "" : " (hidden)" );
+	}
+
+	SCION_LOG( "Migrated the layers of scene [{}] to the project layers:{}", m_sSceneName, sReport );
+
+	return true;
+}
+
+void SceneObject::EnsureLegacyLayersMigrated()
+{
+	if ( m_LegacyLayers.empty() || !m_LegacyLayerRemap.empty() )
+		return;
+
+	auto& pProjectInfo = MAIN_REGISTRY().GetContext<ProjectInfoPtr>();
+	MigrateLegacyLayers( pProjectInfo->GetSpriteLayers() );
+}
+
+void SceneObject::ApplyLegacyLayerRemap( Scion::Core::ECS::Registry& registry )
+{
+	if ( m_LegacyLayerRemap.empty() )
+		return;
+
+	auto view = registry.GetRegistry().view<TileComponent, SpriteComponent>();
+	for ( auto entity : view )
+	{
+		auto& sprite = view.get<SpriteComponent>( entity );
+		if ( auto itr = m_LegacyLayerRemap.find( sprite.layer ); itr != m_LegacyLayerRemap.end() )
+		{
+			sprite.layer = itr->second;
+		}
+	}
 }
 
 bool SceneObject::AddGameObject()
@@ -454,7 +512,13 @@ bool SceneObject::DeleteGameObjectById( entt::entity entity )
 
 bool SceneObject::LoadScene()
 {
+	EnsureLegacyLayersMigrated();
+
 	bool bSceneLoaded = Scene::LoadScene();
+	if ( bSceneLoaded )
+	{
+		ApplyLegacyLayerRemap( m_Registry );
+	}
 
 	// Map the entities
 	auto view = m_Registry.GetRegistry().view<entt::entity>( entt::exclude<TileComponent> );
@@ -564,6 +628,9 @@ SceneExportFiles SceneObject::ExportSceneToLua( const std::string& sSceneName, c
 		SCION_ERROR( "Failed to load tilemap [{}]", m_sTilemapPath );
 		return {};
 	}
+
+	EnsureLegacyLayersMigrated();
+	ApplyLegacyLayerRemap( registry );
 
 	if ( !pTilemapLoader->LoadGameObjects( registry, m_sObjectPath, true ) )
 	{
@@ -783,14 +850,42 @@ bool SceneObject::LoadSceneData()
 		m_sDefaultMusic = sceneData[ "defaultMusic" ].GetString();
 	}
 
-	SCION_ASSERT( sceneData.HasMember( "sprite_layers" ) && "Sprite layers must be a part of scene data" );
-	const rapidjson::Value& spriteLayers = sceneData[ "sprite_layers" ];
-	for ( const auto& layer : spriteLayers.GetArray() )
+	// Scenes saved before the layers moved to the project still have their own list.
+	m_LegacyLayers.clear();
+	if ( sceneData.HasMember( "sprite_layers" ) && sceneData[ "sprite_layers" ].IsArray() )
 	{
-		std::string sLayerName = layer[ "layerName" ].GetString();
-		bool bVisible = layer[ "bVisible" ].GetBool();
+		int index{ 0 };
+		for ( const auto& layer : sceneData[ "sprite_layers" ].GetArray() )
+		{
+			LegacySceneLayer legacyLayer{ .index = index++ };
 
-		AddLayer( sLayerName, bVisible );
+			if ( layer.IsObject() )
+			{
+				if ( layer.HasMember( "layerName" ) && layer[ "layerName" ].IsString() )
+				{
+					legacyLayer.sLayerName = layer[ "layerName" ].GetString();
+				}
+
+				if ( layer.HasMember( "bVisible" ) && layer[ "bVisible" ].IsBool() )
+				{
+					legacyLayer.bVisible = layer[ "bVisible" ].GetBool();
+				}
+			}
+
+			m_LegacyLayers.push_back( std::move( legacyLayer ) );
+		}
+	}
+
+	if ( sceneData.HasMember( "hidden_tile_layers" ) && sceneData[ "hidden_tile_layers" ].IsArray() )
+	{
+		m_HiddenTileLayers.clear();
+		for ( const auto& hiddenLayer : sceneData[ "hidden_tile_layers" ].GetArray() )
+		{
+			if ( hiddenLayer.IsInt() )
+			{
+				m_HiddenTileLayers.insert( hiddenLayer.GetInt() );
+			}
+		}
 	}
 
 	if ( sceneData.HasMember( "sceneFolders" ) )
@@ -860,19 +955,19 @@ bool SceneObject::SaveSceneData( bool bOverride )
 		.StartNewObject( "position" )
 		.AddKeyValuePair( "x", playerStartPosition.x )
 		.AddKeyValuePair( "y", playerStartPosition.y )
-		.EndObject() // Player start position
-		.EndObject() // Player Start
-		.StartNewArray( "sprite_layers" );
+		.EndObject()  // Player start position
+		.EndObject(); // Player Start
 
-	for ( const auto& layer : m_LayerParams )
+	// Always written, even when empty, so a missing key means the scene has not been migrated yet.
+	std::vector<int> hiddenLayers( m_HiddenTileLayers.begin(), m_HiddenTileLayers.end() );
+	std::ranges::sort( hiddenLayers );
+
+	pSerializer->StartNewArray( "hidden_tile_layers" );
+	for ( int hiddenLayer : hiddenLayers )
 	{
-		pSerializer->StartNewObject()
-			.AddKeyValuePair( "layerName", layer.sLayerName )
-			.AddKeyValuePair( "bVisible", layer.bVisible )
-			.EndObject();
+		pSerializer->AddValue( hiddenLayer );
 	}
-
-	pSerializer->EndArray(); // Sprite Layers
+	pSerializer->EndArray(); // Hidden Tile Layers
 
 	m_FolderManager.SaveToJSON( *pSerializer );
 
@@ -895,6 +990,13 @@ bool SceneObject::SaveSceneData( bool bOverride )
 	if ( !pTilemapLoader->SaveGameObjects( m_Registry, m_sObjectPath, true ) )
 	{
 		bSuccess = false;
+	}
+
+	// The tiles are on disk with project layer values now, so the old list is no longer needed.
+	if ( bSuccess )
+	{
+		m_LegacyLayers.clear();
+		m_LegacyLayerRemap.clear();
 	}
 
 	return bSuccess;

@@ -1,6 +1,7 @@
 #include "editor/loaders/TiledMapImporter.h"
 #include "Core/CoreUtilities/CoreEngineData.h"
 #include "Core/CoreUtilities/CoreUtilities.h"
+#include "Core/CoreUtilities/ProjectInfo.h"
 #include "Core/Resources/AssetManager.h"
 #include "Core/ECS/Components/AllComponents.h"
 #include "Core/ECS/MainRegistry.h"
@@ -16,6 +17,31 @@ using namespace Scion::Core;
 using namespace Scion::Core::ECS;
 using namespace Scion::Physics;
 using namespace tinyxml2;
+
+namespace
+{
+// Tiled layers are matched to the project layers by name. Layers the project does not have yet are added.
+int GetOrAddProjectLayer( const std::string& sLayerName )
+{
+	auto& pProjectInfo = MAIN_REGISTRY().GetContext<Scion::Core::ProjectInfoPtr>();
+	auto& spriteLayers = pProjectInfo->GetSpriteLayers();
+
+	const std::string sName{ Scion::Core::SpriteLayers::SanitizeName( sLayerName ) };
+	if ( const auto* pLayer = spriteLayers.FindByName( sName ) )
+		return pLayer->layer;
+
+	const int value{ spriteLayers.GetNextFreeValue() };
+	std::string sError{};
+	if ( value < 0 || !spriteLayers.AddLayer( sName, value, sError ) )
+	{
+		SCION_ERROR( "Failed to add the layer [{}] to the project. {}", sName, sError );
+		return Scion::Core::MIN_SPRITE_LAYER;
+	}
+
+	SCION_LOG( "Added the layer [{}] with the value [{}] to the project.", sName, value );
+	return value;
+}
+} // namespace
 
 namespace Scion::Editor
 {
@@ -116,10 +142,9 @@ bool TiledMapImporter::ImportFromTMXFile( EditorSceneManager* pSceneManager, con
 			.tileHeight = pTileset->Attribute( "tileheight" ) ? std::atoi( pTileset->Attribute( "tileheight" ) ) : 16,
 			.firstGID = pTileset->Attribute( "firstgid" ) ? std::atoi( pTileset->Attribute( "firstgid" ) ) : 1,
 			.tileCount = pTileset->Attribute( "tilecount" ) ? std::atoi( pTileset->Attribute( "tilecount" ) ) : 1,
-			.tiles = std::move( tiles )
-		};
+			.tiles = std::move( tiles ) };
 
-		if (newTileset.sName.empty() || newTileset.columns <= 0)
+		if ( newTileset.sName.empty() || newTileset.columns <= 0 )
 		{
 			SCION_ERROR( "Failed to load tileset" );
 			return false;
@@ -133,18 +158,13 @@ bool TiledMapImporter::ImportFromTMXFile( EditorSceneManager* pSceneManager, con
 	}
 
 	XMLElement* pLayer = pRootElement->FirstChildElement( "layer" );
-	int LAYER = 0;
-	while (pLayer)
+	while ( pLayer )
 	{
 		const int ROWS = std::atoi( pLayer->Attribute( "height" ) ) - 1;
 		const int COLS = std::atoi( pLayer->Attribute( "width" ) );
 		const std::string sLayerName = pLayer->Attribute( "name" );
 
-		newScene.AddLayer( Scion::Utilities::SpriteLayerParams{
-			.sLayerName = sLayerName,
-			.bVisible = true,
-			.layer = LAYER,
-		} );
+		const int LAYER = GetOrAddProjectLayer( sLayerName );
 
 		XMLElement* pLayerData = pLayer->FirstChildElement( "data" );
 		const char* dataCSV = pLayerData->GetText();
@@ -154,21 +174,21 @@ bool TiledMapImporter::ImportFromTMXFile( EditorSceneManager* pSceneManager, con
 		std::string value;
 
 		// Parse the data
-		while (std::getline(ss, value, ','))
+		while ( std::getline( ss, value, ',' ) )
 		{
-			if (!value.empty())
+			if ( !value.empty() )
 			{
 				tileIDs.push_back( std::stoi( value ) );
 			}
 		}
 
-		for (int row = 0; row < ROWS; row++)
+		for ( int row = 0; row < ROWS; row++ )
 		{
-			for (int col = 1; col < COLS; col++)
+			for ( int col = 1; col < COLS; col++ )
 			{
 				int id = tileIDs[ row * COLS + col ];
 				// If the ID is zero, we can skip, there is no tile there.
-				if (id == 0)
+				if ( id == 0 )
 					continue;
 
 				if ( auto* pTileset = GetTileset( tilesets, id ) )
@@ -237,7 +257,6 @@ bool TiledMapImporter::ImportFromTMXFile( EditorSceneManager* pSceneManager, con
 
 		// Move to the next layer
 		pLayer = pLayer->NextSiblingElement( "layer" );
-		LAYER++;
 	}
 
 	newScene.SaveScene( true );
@@ -342,16 +361,15 @@ bool TiledMapImporter::ImportFromLuaFile( EditorSceneManager* pSceneManager, con
 			sol::table layer = layerObj.as<sol::table>();
 			const int ROWS = layer[ "height" ].get<int>() - 1;
 			const int COLS = layer[ "width" ].get<int>();
-			const int LAYER = index.as<int>();
 
 			const std::string sLayerName = layer[ "name" ].get<std::string>();
 			bool bVisible = layer[ "visible" ].get<bool>();
 
-			newScene.AddLayer( Scion::Utilities::SpriteLayerParams{
-				.sLayerName = sLayerName,
-				.bVisible = bVisible,
-				.layer = LAYER,
-			} );
+			const int LAYER = GetOrAddProjectLayer( sLayerName );
+			if ( !bVisible )
+			{
+				newScene.SetTileLayerHidden( LAYER, true );
+			}
 
 			sol::table layerData = layer[ "data" ];
 
@@ -363,7 +381,7 @@ bool TiledMapImporter::ImportFromLuaFile( EditorSceneManager* pSceneManager, con
 					if ( id == 0 )
 						continue;
 
-					if ( auto* pTileset = GetTileset(tilesets, id ) )
+					if ( auto* pTileset = GetTileset( tilesets, id ) )
 					{
 						Entity newTile{ newScene.GetRegistryPtr(), "", "" };
 						auto& transform = newTile.AddComponent<TransformComponent>();
