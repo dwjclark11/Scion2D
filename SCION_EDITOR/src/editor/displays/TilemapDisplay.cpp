@@ -134,7 +134,13 @@ void TilemapDisplay::RenderTilemap()
 	auto& gridSystem = mainRegistry.GetContext<std::unique_ptr<GridSystem>>();
 	gridSystem->Update( *pCurrentScene, *m_pTilemapCam );
 
-	renderSystem->Update( pCurrentScene->GetRegistry(), *m_pTilemapCam, pCurrentScene->GetLayerParams() );
+	// Hidden layers belong to the editor scene object, the core scene knows nothing about them.
+	static const std::unordered_set<int> noHiddenLayers{};
+	auto pSceneObject = SCENE_MANAGER().GetCurrentSceneObject();
+
+	renderSystem->Update( pCurrentScene->GetRegistry(),
+						  *m_pTilemapCam,
+						  pSceneObject ? pSceneObject->GetHiddenTileLayers() : noHiddenLayers );
 
 	if ( CORE_GLOBALS().RenderCollidersEnabled() )
 	{

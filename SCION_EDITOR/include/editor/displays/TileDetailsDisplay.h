@@ -1,18 +1,14 @@
 #pragma once
 #include "IDisplay.h"
 
-namespace Scion::Core
-{
-class Scene;
-
-namespace ECS
+namespace Scion::Core::ECS
 {
 struct SpriteComponent;
 }
-} // namespace Scion::Core
 
 namespace Scion::Editor
 {
+class SceneObject;
 
 class TileDetailsDisplay : public IDisplay
 {
@@ -24,13 +20,12 @@ class TileDetailsDisplay : public IDisplay
 	virtual void OnProjectChanged() override;
 
   private:
-	void DrawSpriteComponent( Scion::Core::ECS::SpriteComponent& sprite, Scion::Core::Scene* pScene );
+	void DrawSpriteComponent( Scion::Core::ECS::SpriteComponent& sprite );
+	void DrawTileLayers( SceneObject& scene, int& activeLayer );
 
   private:
-	int m_SelectedLayer;
-	int m_DeleteLayer;
-	std::string m_sRenameLayerBuf;
-	bool m_bRename;
-	bool m_bDeleteLayer;
+	/* The layer value waiting on the "delete all tiles" confirmation. */
+	int m_ClearLayer;
+	bool m_bClearLayer;
 };
 } // namespace Scion::Editor

@@ -7,6 +7,7 @@
 #include "editor/scene/SceneObject.h"
 #include "editor/tools/ToolManager.h"
 #include "editor/tools/TileTool.h"
+#include "editor/utilities/EditorState.h"
 
 #include "editor/commands/CommandManager.h"
 
@@ -14,17 +15,21 @@
 #include "Core/ECS/Components/AllComponents.h"
 #include "Core/Resources/AssetManager.h"
 #include "Core/CoreUtilities/CoreUtilities.h"
+#include "Core/CoreUtilities/ProjectInfo.h"
 
 #include <Rendering/Essentials/Texture.h>
 #include "Logger/Logger.h"
 
 #include <imgui.h>
+#include <fmt/format.h>
+#include <limits>
+#include <set>
 
 using namespace Scion::Core::ECS;
 
 namespace Scion::Editor
 {
-void TileDetailsDisplay::DrawSpriteComponent( Scion::Core::ECS::SpriteComponent& sprite, Scion::Core::Scene* pScene )
+void TileDetailsDisplay::DrawSpriteComponent( Scion::Core::ECS::SpriteComponent& sprite )
 {
 	bool bChanged{ false };
 
@@ -37,13 +42,10 @@ void TileDetailsDisplay::DrawSpriteComponent( Scion::Core::ECS::SpriteComponent&
 		ImGui::InlineLabel( "texture: " );
 		ImGui::TextColoredString( ImVec4{ 0.f, 1.f, 0.f, 1.f }, sprite.sTextureName );
 
-		std::string sLayer{};
-
-		// Sets the layer description
-		if ( sprite.layer >= 0 && sprite.layer < pScene->GetLayerParams().size() )
-		{
-			sLayer = pScene->GetLayerParams()[ sprite.layer ].sLayerName;
-		}
+		// The project owns the layer names. A value without a layer is shown as undefined.
+		const auto& pProjectInfo = MAIN_REGISTRY().GetContext<Scion::Core::ProjectInfoPtr>();
+		const auto* pLayer = pProjectInfo->GetSpriteLayers().FindByValue( sprite.layer );
+		const std::string sLayer{ pLayer ? pLayer->sLayerName : fmt::format( "Undefined ({})", sprite.layer ) };
 
 		ImGui::InlineLabel( "layer: " );
 		ImGui::TextColoredString( ImVec4{ 0.f, 1.f, 0.f, 1.f }, sLayer );
@@ -107,18 +109,13 @@ void TileDetailsDisplay::DrawSpriteComponent( Scion::Core::ECS::SpriteComponent&
 
 void TileDetailsDisplay::OnProjectChanged()
 {
-	m_SelectedLayer = -1;
-	m_DeleteLayer = -1;
-	m_sRenameLayerBuf.clear();
-	m_bRename = false;
-	m_bDeleteLayer = false;
+	m_ClearLayer = -1;
+	m_bClearLayer = false;
 }
 
 TileDetailsDisplay::TileDetailsDisplay()
-	: m_SelectedLayer{ -1 }
-	, m_sRenameLayerBuf{}
-	, m_bRename{ false }
-	, m_bDeleteLayer{ false }
+	: m_ClearLayer{ -1 }
+	, m_bClearLayer{ false }
 {
 }
 
@@ -148,7 +145,7 @@ void TileDetailsDisplay::Draw()
 
 	ImGui::AddSpaces( 2 );
 	// Sprite
-	DrawSpriteComponent( tileData.sprite, pCurrentScene );
+	DrawSpriteComponent( tileData.sprite );
 
 	ImGui::AddSpaces( 2 );
 	ImGui::Separator();
@@ -202,181 +199,144 @@ void TileDetailsDisplay::Draw()
 
 	if ( ImGui::Begin( ICON_FA_LAYER_GROUP " Tile Layers" ) )
 	{
-		ImGui::SeparatorText( "Tile Layers" );
-		auto& spriteLayers = pCurrentScene->GetLayerParams();
+		DrawTileLayers( *pCurrentScene, tileData.sprite.layer );
+	}
 
-		std::string sCheckName{ m_sRenameLayerBuf.data() };
+	ImGui::End();
+}
 
-		if ( ImGui::Button( ICON_FA_PLUS_CIRCLE " Add Layer" ) )
+void TileDetailsDisplay::DrawTileLayers( SceneObject& scene, int& activeLayer )
+{
+	const auto& pProjectInfo = MAIN_REGISTRY().GetContext<Scion::Core::ProjectInfoPtr>();
+	const auto& projectLayers = pProjectInfo->GetSpriteLayers();
+
+	ImGui::SeparatorText( "Tile Layers" );
+
+	if ( ImGui::Button( ICON_FA_COG " Edit Layers..." ) )
+	{
+		auto& pEditorState = MAIN_REGISTRY().GetContext<EditorStatePtr>();
+		pEditorState->SetDisplay( EDisplay::GameSettingsView, true );
+		pEditorState->sRequestedSettingsCategory = "Layers";
+	}
+	ImGui::ItemToolTip( "Add, rename or delete layers in the Project Settings." );
+
+	ImGui::AddSpaces( 2 );
+	ImGui::Separator();
+	ImGui::AddSpaces( 2 );
+
+	struct LayerRow
+	{
+		int value{ 0 };
+		std::string sName{};
+		bool bDefined{ true };
+	};
+
+	std::vector<LayerRow> rows{};
+	for ( const auto& layer : projectLayers.GetLayers() )
+	{
+		rows.push_back( LayerRow{ .value = layer.layer, .sName = layer.sLayerName } );
+	}
+
+	// Tiles can use a value that has no layer. Show it so it can still be hidden or deleted.
+	std::set<int> undefinedValues{};
+	int lastCheckedLayer{ std::numeric_limits<int>::min() };
+	auto tileView = scene.GetRegistry().GetRegistry().view<TileComponent, SpriteComponent>();
+	for ( auto entity : tileView )
+	{
+		const int tileLayer{ tileView.get<SpriteComponent>( entity ).layer };
+		if ( tileLayer == lastCheckedLayer )
+			continue;
+
+		lastCheckedLayer = tileLayer;
+		if ( !projectLayers.FindByValue( tileLayer ) )
 		{
-			pCurrentScene->AddNewLayer();
+			undefinedValues.insert( tileLayer );
 		}
-		ImGui::ItemToolTip( "Add Layer" );
+	}
 
-		ImGui::AddSpaces( 2 );
-		ImGui::Separator();
-		ImGui::AddSpaces( 2 );
+	for ( int value : undefinedValues )
+	{
+		rows.push_back(
+			LayerRow{ .value = value, .sName = fmt::format( "Undefined ({})", value ), .bDefined = false } );
+	}
 
-		float itemWidth{ ImGui::GetWindowWidth() - 96.f };
+	// Highest layer first, it is drawn on top.
+	std::ranges::sort( rows, []( const auto& a, const auto& b ) { return a.value > b.value; } );
 
-		auto rView = spriteLayers | std::ranges::views::reverse;
+	if ( rows.empty() )
+	{
+		ImGui::TextWrapped( "There are no layers. Add some with Edit Layers." );
+	}
 
-		for ( auto rit = rView.begin(); rit != rView.end(); rit++ )
+	const float itemWidth{ ImGui::GetWindowWidth() - 96.f };
+
+	for ( const auto& row : rows )
+	{
+		ImGui::PushID( row.value );
+
+		const std::string sLabel{ row.bDefined ? fmt::format( "{} ({})", row.sName, row.value ) : row.sName };
+		if ( ImGui::Selectable( sLabel.c_str(), activeLayer == row.value, 0, ImVec2{ itemWidth, 20.f } ) )
 		{
-			int n = std::distance( rit, rView.end() ) - 1;
-
-			auto& spriteLayer = *rit;
-			bool bIsSelected{ m_SelectedLayer == n };
-
-			ImGui::Selectable( spriteLayer.sLayerName.c_str(), bIsSelected, 0, ImVec2{ itemWidth, 20.f } );
-
-			if ( ImGui::IsItemActive() && !ImGui::IsItemHovered() )
-			{
-				int n_next = n + ( ImGui::GetMouseDragDelta( 0 ).y < 0.f ? 1 : -1 );
-				if ( n_next >= 0 && n_next < rView.size() )
-				{
-					// We need to swap the sprite layers here, not the reverse view.
-					// Because the indexes are not reversed anymore.
-					const int nextLayer = spriteLayers[ n ].layer;
-					spriteLayers[ n ].layer = spriteLayers[ n_next ].layer;
-					spriteLayers[ n_next ].layer = nextLayer;
-
-					std::swap( spriteLayers[ n ], spriteLayers[ n_next ] );
-
-					auto spriteView = pCurrentScene->GetRegistry().GetRegistry().view<SpriteComponent, TileComponent>();
-
-					for ( auto entity : spriteView )
-					{
-						auto& sprite = spriteView.get<SpriteComponent>( entity );
-						if ( sprite.layer == n )
-						{
-							sprite.layer = n_next;
-						}
-						else if ( sprite.layer == n_next )
-						{
-							sprite.layer = n;
-						}
-					}
-
-					m_SelectedLayer = n_next;
-					tileData.sprite.layer = n_next;
-
-					auto moveTileLayerCmd =
-						UndoableCommands{ MoveTileLayerCmd{ .pSceneObject = pCurrentScene, .from = n, .to = n_next } };
-					COMMAND_MANAGER().Execute( moveTileLayerCmd );
-
-					ImGui::ResetMouseDragDelta();
-				}
-			}
-
-			// Set the current selected layer
-			if ( ImGui::IsItemHovered() && ImGui::IsMouseClicked( 0 ) && !m_bRename )
-			{
-				m_SelectedLayer = n;
-				tileData.sprite.layer = n;
-			}
-
-			// Start the rename
-			if ( ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked( 0 ) && !m_bRename && bIsSelected )
-			{
-				m_bRename = true;
-				m_sRenameLayerBuf.clear();
-				m_sRenameLayerBuf = spriteLayer.sLayerName;
-			}
-
-			bool bCheckPassed{ pCurrentScene->CheckLayerName( sCheckName ) };
-
-			ImGui::SameLine();
-			ImGui::PushID( n );
-			ImGui::PushStyleColor( ImGuiCol_Button, BLACK_TRANSPARENT );
-			ImGui::PushStyleColor( ImGuiCol_ButtonActive, BLACK_TRANSPARENT );
-			if ( ImGui::Button( spriteLayer.bVisible ? ICON_FA_EYE : ICON_FA_EYE_SLASH, { 24.f, 24.f } ) )
-			{
-				spriteLayer.bVisible = !spriteLayer.bVisible;
-			}
-
-			ImGui::SameLine();
-
-			if ( ImGui::Button( ICON_FA_TRASH, { 24.f, 24.f } ) )
-			{
-				m_bDeleteLayer = true;
-				m_DeleteLayer = n;
-			}
-
-			ImGui::PopStyleColor( 2 );
-
-			if ( m_bRename && bIsSelected )
-			{
-				ImGui::SetKeyboardFocusHere();
-				if ( ImGui::InputText(
-						 "##rename", m_sRenameLayerBuf.data(), 255, ImGuiInputTextFlags_EnterReturnsTrue ) &&
-					 bCheckPassed )
-				{
-					ChangeTileLayerNameCmd changeNameCmd{
-						.pSceneObject = pCurrentScene, .sOldName = spriteLayer.sLayerName, .sNewName = sCheckName };
-
-					spriteLayer.sLayerName = sCheckName;
-					m_sRenameLayerBuf.clear();
-					m_bRename = false;
-
-					auto changeLayerNameCmd = UndoableCommands{ changeNameCmd };
-					COMMAND_MANAGER().Execute( changeLayerNameCmd );
-				}
-				else if ( m_bRename && ImGui::IsKeyPressed( ImGuiKey_Escape ) )
-				{
-					m_sRenameLayerBuf.clear();
-					m_bRename = false;
-				}
-			}
-
-			// We want to display an error to the user if the name already exists. Try to prevent duplicate
-			// layer names.
-			if ( !bCheckPassed && bIsSelected )
-			{
-				ImGui::TextColoredFormatted( ImVec4{ 1.f, 0.f, 0.f, 1.f }, "{} - Already exists.", sCheckName );
-			}
-
-			ImGui::PopID();
+			activeLayer = row.value;
 		}
 
-		if ( m_bDeleteLayer )
+		const bool bHidden{ scene.IsTileLayerHidden( row.value ) };
+
+		ImGui::SameLine();
+		ImGui::PushStyleColor( ImGuiCol_Button, BLACK_TRANSPARENT );
+		ImGui::PushStyleColor( ImGuiCol_ButtonActive, BLACK_TRANSPARENT );
+
+		if ( ImGui::Button( bHidden ? ICON_FA_EYE_SLASH : ICON_FA_EYE, { 24.f, 24.f } ) )
 		{
-			ImGui::OpenPopup( "Delete Layer" );
+			scene.SetTileLayerHidden( row.value, !bHidden );
 		}
+		ImGui::ItemToolTip( "Hide or show the tiles of this layer in the editor. Game objects are never hidden." );
 
-		if ( ImGui::BeginPopupModal( "Delete Layer", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+		ImGui::SameLine();
+
+		if ( ImGui::Button( ICON_FA_TRASH, { 24.f, 24.f } ) )
 		{
-			ImGui::TextColored( ImVec4{ 1.f, 1.f, 0.f, 1.f },
-								"Are you sure?\nThis will delete all tiles at this layer." );
+			m_bClearLayer = true;
+			m_ClearLayer = row.value;
+		}
+		ImGui::ItemToolTip( "Delete all of the tiles on this layer in the current scene." );
 
-			if ( ImGui::Button( "Ok" ) )
+		ImGui::PopStyleColor( 2 );
+		ImGui::PopID();
+	}
+
+	if ( m_bClearLayer )
+	{
+		ImGui::OpenPopup( "Delete Tiles" );
+		m_bClearLayer = false;
+	}
+
+	if ( ImGui::BeginPopupModal( "Delete Tiles", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+	{
+		ImGui::TextColored( ImVec4{ 1.f, 1.f, 0.f, 1.f },
+							"Are you sure?\nThis will delete all tiles on this layer in the current scene.\n"
+							"Game objects are not deleted." );
+
+		if ( ImGui::Button( "Ok" ) )
+		{
+			if ( !scene.ClearTileLayer( m_ClearLayer ) )
 			{
-				if ( m_DeleteLayer >= 0 )
-				{
-					if ( !pCurrentScene->DeleteLayer( m_DeleteLayer ) )
-					{
-						SCION_WARN( "Failed to delete layer: [{}]", m_DeleteLayer );
-					}
-
-					m_bDeleteLayer = false;
-					m_DeleteLayer = -1;
-					ImGui::CloseCurrentPopup();
-				}
+				SCION_WARN( "Failed to delete the tiles on layer: [{}]", m_ClearLayer );
 			}
 
-			ImGui::SameLine();
-
-			if ( ImGui::Button( "Cancel" ) )
-			{
-				m_bDeleteLayer = false;
-				m_DeleteLayer = -1;
-				ImGui::CloseCurrentPopup();
-			}
-
-			ImGui::EndPopup();
+			m_ClearLayer = -1;
+			ImGui::CloseCurrentPopup();
 		}
 
-		ImGui::End();
+		ImGui::SameLine();
+
+		if ( ImGui::Button( "Cancel" ) )
+		{
+			m_ClearLayer = -1;
+			ImGui::CloseCurrentPopup();
+		}
+
+		ImGui::EndPopup();
 	}
 }
 

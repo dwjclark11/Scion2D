@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/CoreUtilities/SpriteLayers.h"
 
 namespace fs = std::filesystem;
 
@@ -197,6 +198,9 @@ class ProjectInfo
 	inline void SetDefaultScene( const std::string& sDefaultScene ) { m_sDefaultScene = sDefaultScene; }
 	inline AudioConfigInfo& GetAudioConfig() { return m_AudioConfig; }
 	inline const AudioConfigInfo& GetAudioConfig() const { return m_AudioConfig; }
+	/** @brief Gets the project wide list of named sprite render layers. */
+	inline SpriteLayers& GetSpriteLayers() { return m_SpriteLayers; }
+	inline const SpriteLayers& GetSpriteLayers() const { return m_SpriteLayers; }
 
 	/**
 	 * @brief Gets all project folder mappings.
@@ -234,6 +238,9 @@ class ProjectInfo
 	std::shared_ptr<Scion::Rendering::Texture> m_pIconTexture{ nullptr };
 
 	AudioConfigInfo m_AudioConfig{};
+
+	/** @brief The named render layers shared by every scene in the project. */
+	SpriteLayers m_SpriteLayers{};
 
 	/** @brief Whether vertical sync is enabled in the game window. */
 	bool m_bUseVSync{ true };

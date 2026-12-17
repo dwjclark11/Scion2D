@@ -8,8 +8,6 @@
 #include <Rendering/Essentials/Texture.h>
 #include <Rendering/Core/BatchRenderer.h>
 
-#include "ScionUtilities/HelperUtilities.h"
-
 #include <Logger/Logger.h>
 
 #include <ranges>
@@ -29,7 +27,7 @@ EditorRenderSystem::EditorRenderSystem()
 EditorRenderSystem::~EditorRenderSystem() = default;
 
 void EditorRenderSystem::Update( Scion::Core::ECS::Registry& registry, Scion::Rendering::Camera2D& camera,
-								 const std::vector<Scion::Utilities::SpriteLayerParams>& layerFilters )
+								 const std::unordered_set<int>& hiddenLayers )
 {
 	auto& mainRegistry = MAIN_REGISTRY();
 	auto& assetManager = mainRegistry.GetAssetManager();
@@ -52,29 +50,18 @@ void EditorRenderSystem::Update( Scion::Core::ECS::Registry& registry, Scion::Re
 	auto spriteView = registry.GetRegistry().view<SpriteComponent, TransformComponent>( entt::exclude<UIComponent> );
 	std::function<bool( entt::entity )> filterFunc;
 
-	// Check to see if the layers are visible, if not, filter them out.
-	if ( layerFilters.empty() )
+	// Hidden layers only filter out tiles. Anything else on the same layer value is still drawn.
+	if ( hiddenLayers.empty() )
 	{
 		filterFunc = []( entt::entity ) { return true; };
 	}
 	else
 	{
 		filterFunc = [ & ]( entt::entity entity ) {
-			// We only want to filter tiles
 			if ( !registry.GetRegistry().all_of<TileComponent>( entity ) )
 				return true;
 
-			const auto& sprite = spriteView.get<SpriteComponent>( entity );
-			if ( sprite.layer >= 0 )
-			{
-				auto layerItr = std::ranges::find_if( layerFilters, [ &sprite ]( const auto& layerParams ) {
-					return layerParams.layer == sprite.layer;
-				} );
-
-				return layerItr != layerFilters.end() ? layerItr->bVisible : false;
-			}
-
-			return false;
+			return !hiddenLayers.contains( spriteView.get<SpriteComponent>( entity ).layer );
 		};
 	}
 

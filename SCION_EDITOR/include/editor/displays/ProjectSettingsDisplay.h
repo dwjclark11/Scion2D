@@ -57,9 +57,22 @@ class ProjectSettingsDisplay : public IDisplay
 										 Scion::Core::ProjectInfo& projectInfo,
 										 Scion::Core::ECS::MainRegistry& mainRegistry );
 
+	SettingCategory CreateLayerSettings( Scion::Core::ProjectInfo& projectInfo );
+	void DrawLayerSettings( Scion::Core::ProjectInfo& projectInfo );
+
   private:
 	SettingCategory m_SettingsCategory;
 	std::string m_sSelectedCategory;
 	bool m_bIconPathError{ false };
+
+	/* Layers category state. A negative new layer value means use the next free value. */
+	std::string m_sNewLayerName{};
+	int m_NewLayerValue{ -1 };
+	std::string m_sLayerError{};
+	std::string m_sRenameLayerBuf{};
+	int m_RenamingLayer{ -1 };
+	bool m_bFocusRename{ false };
+	int m_PendingDeleteLayer{ -1 };
+	bool m_bOpenDeletePopup{ false };
 };
 } // namespace Scion::Editor

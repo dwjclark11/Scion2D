@@ -5,6 +5,7 @@
 #include "Rendering/Essentials/Primitives.h"
 #include "Core/ECS/MainRegistry.h"
 #include "Core/Resources/AssetManager.h"
+#include "Core/CoreUtilities/SpriteLayers.h"
 #include <Rendering/Essentials/Shader.h>
 #include <Rendering/Essentials/Texture.h>
 #include "Logger/Logger.h"
@@ -16,8 +17,6 @@
 
 using namespace Scion::Rendering;
 using namespace Scion::Core::ECS;
-
-constexpr int PREVIEW_LAYER = 10;
 
 namespace Scion::Editor
 {
@@ -186,8 +185,12 @@ void RectFillTool::DrawPreview( int dx, int dy )
 
 			glm::vec4 uvs{ sprite.uvs.u, sprite.uvs.v, sprite.uvs.uvWidth, sprite.uvs.uvHeight };
 
-			m_pBatchRenderer->AddSprite(
-				tilePosition, uvs, pTexture->GetID(), PREVIEW_LAYER, glm::mat4{ 1.f }, sprite.color );
+			m_pBatchRenderer->AddSprite( tilePosition,
+										 uvs,
+										 pTexture->GetID(),
+										 Scion::Core::PREVIEW_SPRITE_LAYER,
+										 glm::mat4{ 1.f },
+										 sprite.color );
 		}
 	}
 }

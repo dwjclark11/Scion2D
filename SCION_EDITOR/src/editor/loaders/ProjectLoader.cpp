@@ -21,6 +21,7 @@
 
 #include <rapidjson/document.h>
 #include <rapidjson/error/en.h>
+#include <algorithm>
 
 #include "Sounds/Essentials/Audio.hpp"
 #include "Sounds/Essentials/Utilities.hpp"
@@ -46,6 +47,63 @@ static const std::map<Scion::Core::EProjectFolderType, std::string> mapProjectDi
 		{ Scion::Core::EProjectFolderType::EditorConfig, "config/editor"},
 	};
 // clang-format on
+
+namespace
+{
+// New projects start with these layers. The gaps leave room to insert layers later.
+const std::vector<std::pair<std::string, int>> DEFAULT_SPRITE_LAYERS = {
+	{ "Background", 0 }, { "Objects", 10 }, { "Actors", 20 }, { "Player", 30 }, { "Overlay", 40 } };
+
+void WriteSpriteLayers( JSONSerializer& serializer, const Scion::Core::SpriteLayers& spriteLayers )
+{
+	serializer.StartNewArray( "sprite_layers" );
+
+	for ( const auto& layer : spriteLayers.GetLayers() )
+	{
+		serializer.StartNewObject()
+			.AddKeyValuePair( "layerName", layer.sLayerName )
+			.AddKeyValuePair( "layer", layer.layer )
+			.EndObject();
+	}
+
+	serializer.EndArray(); // Sprite Layers
+}
+
+/*
+ * Scenes saved before the layers moved to the project still have their own layer list.
+ * Every scene that does is mapped to the project layers by name, adding the layers that are missing.
+ */
+bool MigrateLegacySceneLayers( Scion::Core::ProjectInfo& projectInfo )
+{
+	std::vector<Scion::Editor::SceneObject*> legacyScenes{};
+	for ( const auto& [ sName, pScene ] : SCENE_MANAGER().GetAllScenes() )
+	{
+		auto* pSceneObject = dynamic_cast<Scion::Editor::SceneObject*>( pScene.get() );
+		if ( pSceneObject && pSceneObject->HasLegacyLayers() )
+		{
+			legacyScenes.push_back( pSceneObject );
+		}
+	}
+
+	if ( legacyScenes.empty() )
+		return false;
+
+	// The default scene goes first so its old indexes become the project values when the project has no layers yet.
+	const std::string& sDefaultScene{ projectInfo.GetDefaultScene() };
+	std::ranges::stable_sort( legacyScenes, [ & ]( const auto* pA, const auto* pB ) {
+		return pA->GetSceneName() == sDefaultScene && pB->GetSceneName() != sDefaultScene;
+	} );
+
+	SCION_LOG( "Migrating the layers of {} scene(s) to the project layers.", legacyScenes.size() );
+
+	for ( auto* pSceneObject : legacyScenes )
+	{
+		pSceneObject->MigrateLegacyLayers( projectInfo.GetSpriteLayers() );
+	}
+
+	return true;
+}
+} // namespace
 
 namespace Scion::Editor
 {
@@ -81,6 +139,17 @@ bool ProjectLoader::CreateNewProject( const std::string& sProjectName, const std
 
 	pProjectInfo->SetProjectName( sProjectName );
 	pProjectInfo->SetProjectPath( gameFilepath );
+
+	auto& spriteLayers = pProjectInfo->GetSpriteLayers();
+	spriteLayers.Clear();
+	for ( const auto& [ sLayerName, layerValue ] : DEFAULT_SPRITE_LAYERS )
+	{
+		std::string sError{};
+		if ( !spriteLayers.AddLayer( sLayerName, layerValue, sError ) )
+		{
+			SCION_ERROR( "Failed to add default layer [{}]. {}", sLayerName, sError );
+		}
+	}
 
 	EditorState defaultState{};
 	if ( !defaultState.Save( *pProjectInfo ) )
@@ -286,6 +355,29 @@ bool ProjectLoader::LoadProject( const std::string& sFilepath )
 		pProjectInfo->SetDefaultScene( sDefaultScene );
 	}
 
+	// The layers must be loaded before the scenes, the scenes are migrated against them.
+	auto& spriteLayers = pProjectInfo->GetSpriteLayers();
+	spriteLayers.Clear();
+	if ( projectData.HasMember( "sprite_layers" ) && projectData[ "sprite_layers" ].IsArray() )
+	{
+		for ( const auto& jsonLayer : projectData[ "sprite_layers" ].GetArray() )
+		{
+			if ( !jsonLayer.IsObject() || !jsonLayer.HasMember( "layerName" ) || !jsonLayer[ "layerName" ].IsString() ||
+				 !jsonLayer.HasMember( "layer" ) || !jsonLayer[ "layer" ].IsInt() )
+			{
+				SCION_ERROR( "Failed to load project sprite layer. Expecting \"layerName\" and \"layer\"." );
+				continue;
+			}
+
+			const std::string sLayerName{ jsonLayer[ "layerName" ].GetString() };
+			std::string sError{};
+			if ( !spriteLayers.AddLayer( sLayerName, jsonLayer[ "layer" ].GetInt(), sError ) )
+			{
+				SCION_ERROR( "Failed to load project sprite layer [{}]. {}", sLayerName, sError );
+			}
+		}
+	}
+
 	const rapidjson::Value& assets = projectData[ "assets" ];
 	auto& assetManager = ASSET_MANAGER();
 
@@ -420,6 +512,9 @@ bool ProjectLoader::LoadProject( const std::string& sFilepath )
 		}
 	}
 
+	// Old scenes are migrated after all scenes exist and before the default scene loads, so its tiles are remapped.
+	const bool bMigratedLayers{ MigrateLegacySceneLayers( *pProjectInfo ) };
+
 	// Load all prefabs to the scene manager
 	if ( assets.HasMember( "prefabs" ) )
 	{
@@ -520,6 +615,15 @@ bool ProjectLoader::LoadProject( const std::string& sFilepath )
 	{
 		SCION_ERROR( "Failed to load editor state." );
 		return false;
+	}
+
+	/*
+	 * The migrated scenes drop their old layers when they are saved. The project layers have to be saved with
+	 * them, or the layer names would be lost if the editor closes before the project is saved.
+	 */
+	if ( bMigratedLayers && !SaveLoadedProject( *pProjectInfo ) )
+	{
+		SCION_ERROR( "Failed to save the project after migrating the scene layers." );
 	}
 
 	return true;
@@ -674,6 +778,9 @@ bool ProjectLoader::SaveLoadedProject( const Scion::Core::ProjectInfo& projectIn
 	pSerializer->EndArray(); // Prefabs
 
 	pSerializer->EndObject(); // Assets
+
+	WriteSpriteLayers( *pSerializer, projectInfo.GetSpriteLayers() );
+
 	pSerializer->StartNewObject( "physics" )
 		.AddKeyValuePair( "enabled", coreGlobals.IsPhysicsEnabled() )
 		.AddKeyValuePair( "gravity", coreGlobals.GetGravity() )
@@ -770,9 +877,12 @@ bool ProjectLoader::CreateProjectFile( const std::string& sProjectName, const st
 		.StartNewArray( "music" )
 		.EndArray() // Music
 		.StartNewArray( "scenes" )
-		.EndArray()	 // Scenes
-		.EndObject() // Assets
-		.StartNewObject( "physics" )
+		.EndArray()	  // Scenes
+		.EndObject(); // Assets
+
+	WriteSpriteLayers( *pSerializer, pProjectInfo->GetSpriteLayers() );
+
+	pSerializer->StartNewObject( "physics" )
 		.AddKeyValuePair( "enabled", true )
 		.AddKeyValuePair( "gravity", 9.8f )
 		.AddKeyValuePair( "velocityIterations", 8 )
