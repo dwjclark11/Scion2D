@@ -48,6 +48,7 @@ target_link_libraries(SCION_CORE PUBLIC
 	SCION_SOUNDS
 	SCION_WINDOW
 	SDL3_image::SDL3_image
+	ZLIB::ZLIB
 )
 
 target_compile_options(
@@ -83,6 +84,7 @@ target_link_libraries(SCION_CORE_EDITOR PUBLIC
 	SCION_SOUNDS
 	SCION_WINDOW
 	SDL3_image::SDL3_image
+	ZLIB::ZLIB
 )
 
 if(SCION_ENABLE_TRACY)

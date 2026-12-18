@@ -1,17 +1,9 @@
 add_library(SCION_UTILITIES
-    "include/ScionUtilities/RandomGenerator.h"
     "src/RandomGenerator.cpp"
-    "include/ScionUtilities/SDL_Wrappers.h"
     "src/SDL_Wrappers.cpp"
-    "include/ScionUtilities/Timer.h"
     "src/Timer.cpp" 
-    "include/ScionUtilities/ScionUtilities.h"
 	"src/ScionUtilities.cpp"
-	"include/ScionUtilities/HelperUtilities.h"
-	"include/ScionUtilities/MathUtilities.h"
-	"include/ScionUtilities/Tween.h"
 	"src/Tween.cpp"
-	"include/ScionUtilities/ThreadPool.h"
 )
 
 target_include_directories(
