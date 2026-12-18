@@ -5,7 +5,9 @@ file(GLOB CORE_TEST_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
 
 add_executable(CoreTests
 	${CORE_TEST_SRC}
+	${CMAKE_SOURCE_DIR}/SCION_CORE/src/Loaders/GameObjectFile.cpp
 	${CMAKE_SOURCE_DIR}/SCION_CORE/src/Loaders/TilemapFile.cpp
+	${CMAKE_SOURCE_DIR}/SCION_CORE/src/Loaders/TilemapConversion.cpp
 )
 
 target_include_directories(CoreTests PRIVATE

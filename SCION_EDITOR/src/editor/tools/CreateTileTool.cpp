@@ -29,7 +29,7 @@ void CreateTileTool::CreateNewTile()
 
 	tile.AddComponent<TransformComponent>( m_pMouseTile->transform );
 
-	if (m_pCurrentScene->GetMapType() == Scion::Core::EMapType::IsoGrid)
+	if ( m_pCurrentScene->GetMapType() == Scion::Core::EMapType::IsoGrid )
 	{
 		m_pMouseTile->sprite.bIsoMetric = true;
 		m_pMouseTile->sprite.isoCellX = m_GridCoords.x;
@@ -38,24 +38,9 @@ void CreateTileTool::CreateNewTile()
 
 	tile.AddComponent<SpriteComponent>( m_pMouseTile->sprite );
 
-	if ( m_pMouseTile->bCollider )
-	{
-		tile.AddComponent<BoxColliderComponent>( m_pMouseTile->boxCollider );
-	}
-
-	if ( m_pMouseTile->bCircle )
-	{
-		tile.AddComponent<CircleColliderComponent>( m_pMouseTile->circleCollider );
-	}
-
 	if ( m_pMouseTile->bAnimation )
 	{
 		tile.AddComponent<AnimationComponent>( m_pMouseTile->animation );
-	}
-
-	if ( m_pMouseTile->bPhysics )
-	{
-		tile.AddComponent<PhysicsComponent>( m_pMouseTile->physics );
 	}
 
 	tile.AddComponent<TileComponent>( static_cast<uint32_t>( tile.GetHandle() ) );
@@ -81,28 +66,10 @@ void CreateTileTool::RemoveTile()
 		removedTile.transform = tileToRemove.GetComponent<TransformComponent>();
 		removedTile.sprite = tileToRemove.GetComponent<SpriteComponent>();
 
-		if ( tileToRemove.HasComponent<BoxColliderComponent>() )
-		{
-			removedTile.bCollider = true;
-			removedTile.boxCollider = tileToRemove.GetComponent<BoxColliderComponent>();
-		}
-
-		if ( tileToRemove.HasComponent<CircleColliderComponent>() )
-		{
-			removedTile.bCircle = true;
-			removedTile.circleCollider = tileToRemove.GetComponent<CircleColliderComponent>();
-		}
-
 		if ( tileToRemove.HasComponent<AnimationComponent>() )
 		{
 			removedTile.bAnimation = true;
 			removedTile.animation = tileToRemove.GetComponent<AnimationComponent>();
-		}
-
-		if ( tileToRemove.HasComponent<PhysicsComponent>() )
-		{
-			removedTile.bPhysics = true;
-			removedTile.physics = tileToRemove.GetComponent<PhysicsComponent>();
 		}
 
 		tileToRemove.Destroy();

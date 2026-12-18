@@ -41,6 +41,19 @@ int GetOrAddProjectLayer( const std::string& sLayerName )
 	SCION_LOG( "Added the layer [{}] with the value [{}] to the project.", sName, value );
 	return value;
 }
+
+// Tiles no longer have colliders, so the collision shapes of a tileset are left out of the import.
+void LogSkippedShapes( const std::string& sMapName, size_t tiles, size_t shapes )
+{
+	if ( shapes == 0 )
+		return;
+
+	SCION_WARN( "Tiled import of [{}] skipped {} collision shapes on {} tiles. Tiles do not have colliders. "
+				"Add collider game objects in the editor instead.",
+				sMapName,
+				shapes,
+				tiles );
+}
 } // namespace
 
 namespace Scion::Editor
@@ -73,11 +86,12 @@ bool TiledMapImporter::ImportFromTMXFile( EditorSceneManager* pSceneManager, con
 		return false;
 	}
 
-	auto& coreGlobals = CORE_GLOBALS();
 	auto& mainRegistry = MAIN_REGISTRY();
 	auto& assetManager = mainRegistry.GetAssetManager();
 
 	SceneObject newScene{ fs::path{ sTiledMapFile }.stem().string(), Scion::Core::EMapType::Grid };
+	size_t skippedShapes{ 0 };
+	size_t skippedTiles{ 0 };
 	auto& canvas = newScene.GetCanvas();
 
 	// Get the Root Element
@@ -111,7 +125,7 @@ bool TiledMapImporter::ImportFromTMXFile( EditorSceneManager* pSceneManager, con
 			newTile.id = std::atoi( pTile->Attribute( "id" ) );
 
 			XMLElement* pObjectGroup = pTile->FirstChildElement( "objectgroup" );
-			XMLElement* pObject = pObjectGroup->FirstChildElement( "object" );
+			XMLElement* pObject = pObjectGroup ? pObjectGroup->FirstChildElement( "object" ) : nullptr;
 
 			while ( pObject )
 			{
@@ -197,34 +211,13 @@ bool TiledMapImporter::ImportFromTMXFile( EditorSceneManager* pSceneManager, con
 					auto& transform = newTile.AddComponent<TransformComponent>();
 					transform.position = glm::vec2{ ( col - 1 ) * pTileset->tileWidth, row * pTileset->tileHeight };
 
-					// Add the box collider if there is an object
-					if ( auto* pObject = pTileset->GetObjectFromId( id ) )
+					// Collision shapes are not imported. Colliders are game objects, not tile data.
+					if ( const auto shapeCount = pTileset->GetObjectCount( id ); shapeCount > 0 )
 					{
-						auto& boxCollider = newTile.AddComponent<BoxColliderComponent>();
-						boxCollider.width = pObject->width;
-						boxCollider.height = pObject->height;
-						boxCollider.offset = pObject->position;
-
-						if ( coreGlobals.IsPhysicsEnabled() )
-						{
-							PhysicsAttributes physAttr{};
-							physAttr.eType = Scion::Physics::RigidBodyType::STATIC;
-							physAttr.density = 1000.f;
-							physAttr.friction = 0.f;
-							physAttr.restitution = 0.f;
-							physAttr.position = transform.position + pObject->position;
-							physAttr.bFixedRotation = true;
-							physAttr.boxSize = glm::vec2{ boxCollider.width, boxCollider.height };
-							physAttr.bBoxShape = true;
-
-							Scion::Physics::ObjectData objectData{};
-							objectData.tag = pObject->sName;
-							objectData.group = pObject->sType;
-							objectData.entityID = static_cast<uint32_t>( newTile.GetHandle() );
-
-							newTile.AddComponent<PhysicsComponent>( PhysicsComponent{ physAttr } );
-						}
+						skippedShapes += shapeCount;
+						++skippedTiles;
 					}
+
 					auto pTexture = assetManager.GetTexture( pTileset->sName );
 					SCION_ASSERT(
 						pTexture &&
@@ -259,13 +252,14 @@ bool TiledMapImporter::ImportFromTMXFile( EditorSceneManager* pSceneManager, con
 		pLayer = pLayer->NextSiblingElement( "layer" );
 	}
 
+	LogSkippedShapes( newScene.GetName(), skippedTiles, skippedShapes );
+
 	newScene.SaveScene( true );
 	return pSceneManager->AddSceneObject( newScene.GetName(), newScene.GetSceneDataPath() );
 }
 
 bool TiledMapImporter::ImportFromLuaFile( EditorSceneManager* pSceneManager, const std::string sTiledMapFile )
 {
-	auto& coreGlobals = CORE_GLOBALS();
 	auto& mainRegistry = MAIN_REGISTRY();
 	auto& assetManager = mainRegistry.GetAssetManager();
 
@@ -289,6 +283,8 @@ bool TiledMapImporter::ImportFromLuaFile( EditorSceneManager* pSceneManager, con
 	}
 
 	SceneObject newScene{ fs::path{ sTiledMapFile }.stem().string(), Scion::Core::EMapType::Grid };
+	size_t skippedShapes{ 0 };
+	size_t skippedTiles{ 0 };
 	auto& canvas = newScene.GetCanvas();
 
 	canvas.tileWidth = map[ "tilewidth" ].get_or( 16 );
@@ -313,7 +309,15 @@ bool TiledMapImporter::ImportFromLuaFile( EditorSceneManager* pSceneManager, con
 					sol::table tileTbl = tileObj.as<sol::table>();
 					Tile newTile{};
 					newTile.id = tileTbl[ "id" ].get<int>();
-					sol::table objects = tileTbl[ "objectGroup" ][ "objects" ].get<sol::table>();
+					sol::table objects = lua.create_table();
+					if ( sol::optional<sol::table> optGroup = tileTbl[ "objectGroup" ] )
+					{
+						if ( sol::optional<sol::table> optObjects = ( *optGroup )[ "objects" ] )
+						{
+							objects = *optObjects;
+						}
+					}
+
 					for ( const auto& [ objIndex, objectObj ] : objects )
 					{
 						sol::table objectTbl = objectObj.as<sol::table>();
@@ -387,34 +391,13 @@ bool TiledMapImporter::ImportFromLuaFile( EditorSceneManager* pSceneManager, con
 						auto& transform = newTile.AddComponent<TransformComponent>();
 						transform.position = glm::vec2{ ( col - 1 ) * pTileset->tileWidth, row * pTileset->tileHeight };
 
-						// Add the box collider if there is an object
-						if ( auto* pObject = pTileset->GetObjectFromId( id ) )
+						// Collision shapes are not imported. Colliders are game objects, not tile data.
+						if ( const auto shapeCount = pTileset->GetObjectCount( id ); shapeCount > 0 )
 						{
-							auto& boxCollider = newTile.AddComponent<BoxColliderComponent>();
-							boxCollider.width = pObject->width;
-							boxCollider.height = pObject->height;
-							boxCollider.offset = pObject->position;
-
-							if ( coreGlobals.IsPhysicsEnabled() )
-							{
-								PhysicsAttributes physAttr{};
-								physAttr.eType = Scion::Physics::RigidBodyType::STATIC;
-								physAttr.density = 1000.f;
-								physAttr.friction = 0.f;
-								physAttr.restitution = 0.f;
-								physAttr.position = transform.position + pObject->position;
-								physAttr.bFixedRotation = true;
-								physAttr.boxSize = glm::vec2{ boxCollider.width, boxCollider.height };
-								physAttr.bBoxShape = true;
-
-								Scion::Physics::ObjectData objectData{};
-								objectData.tag = pObject->sName;
-								objectData.group = pObject->sType;
-								objectData.entityID = static_cast<uint32_t>( newTile.GetHandle() );
-
-								newTile.AddComponent<PhysicsComponent>( PhysicsComponent{ physAttr } );
-							}
+							skippedShapes += shapeCount;
+							++skippedTiles;
 						}
+
 						auto pTexture = assetManager.GetTexture( pTileset->sName );
 						SCION_ASSERT(
 							pTexture &&
@@ -446,6 +429,8 @@ bool TiledMapImporter::ImportFromLuaFile( EditorSceneManager* pSceneManager, con
 			}
 		}
 	}
+
+	LogSkippedShapes( newScene.GetName(), skippedTiles, skippedShapes );
 
 	newScene.SaveScene( true );
 	return pSceneManager->AddSceneObject( newScene.GetName(), newScene.GetSceneDataPath() );
@@ -493,6 +478,18 @@ TiledMapImporter::TileObject* TiledMapImporter::Tileset::GetObjectFromId( int id
 	}
 
 	return nullptr;
+}
+
+size_t TiledMapImporter::Tileset::GetObjectCount( int id ) const
+{
+	const int actualID = id - firstGID;
+	for ( const auto& tile : tiles )
+	{
+		if ( tile.id == actualID )
+			return tile.tileObjects.size();
+	}
+
+	return 0;
 }
 
 } // namespace Scion::Editor

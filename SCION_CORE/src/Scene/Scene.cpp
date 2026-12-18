@@ -72,9 +72,9 @@ Scene::Scene( const std::string& sceneName, EMapType eType )
 		SCION_ERROR( "Failed to create scene directory [{}] - Error: ", ec.message() );
 	}
 
-	auto tilemapPath = scenePath / fs::path{ m_sSceneName + "_tilemap.json" };
+	auto tilemapPath = scenePath / fs::path{ m_sSceneName + "_tilemap.stm" };
 	m_sTilemapPath = tilemapPath.string();
-	auto objectPath = scenePath / fs::path{ m_sSceneName + "_objects.json" };
+	auto objectPath = scenePath / fs::path{ m_sSceneName + "_objects.sgo" };
 	m_sObjectPath = objectPath.string();
 	auto sceneDataPath = scenePath / fs::path{ m_sSceneName + "_scene_data.json" };
 	m_sSceneDataPath = sceneDataPath.string();
@@ -114,13 +114,19 @@ bool Scene::LoadScene()
 
 	// Try to load the tilemap and object maps
 	auto pTilemapLoader = std::make_unique<TilemapLoader>();
-	if ( !pTilemapLoader->LoadTilemap( m_Registry, m_sTilemapPath, true ) )
+	std::error_code ec;
+	m_bTilemapLoadFailed = false;
+	if ( !pTilemapLoader->LoadTilemapFile( m_Registry, m_sTilemapPath ) )
 	{
+		// A file that is missing can be created by the next save. A file that is damaged is left alone.
+		m_bTilemapLoadFailed = fs::exists( m_sTilemapPath, ec );
 	}
 
 	// Load scene game objects
-	if ( !pTilemapLoader->LoadGameObjects( m_Registry, m_sObjectPath, true ) )
+	m_bObjectLoadFailed = false;
+	if ( !pTilemapLoader->LoadGameObjectFile( m_Registry, m_sObjectPath ) )
 	{
+		m_bObjectLoadFailed = fs::exists( m_sObjectPath, ec );
 	}
 
 	m_bSceneLoaded = true;
@@ -146,6 +152,8 @@ bool Scene::UnloadScene( bool bSaveScene )
 	m_PlayerStart.Unload();
 	m_Registry.ClearRegistry();
 	m_bSceneLoaded = false;
+	m_bTilemapLoadFailed = false;
+	m_bObjectLoadFailed = false;
 
 	return true;
 }
@@ -360,13 +368,21 @@ bool Scene::SaveSceneData( bool bOverride )
 
 	// Try to Save the tilemap
 	auto pTilemapLoader = std::make_unique<TilemapLoader>();
-	if ( !pTilemapLoader->SaveTilemap( m_Registry, m_sTilemapPath, true ) )
+	if ( m_bTilemapLoadFailed )
+	{
+		SCION_WARN( "The tilemap [{}] could not be loaded, so it was not saved over.", m_sTilemapPath );
+	}
+	else if ( !pTilemapLoader->SaveTilemapFile( m_Registry, m_sTilemapPath, m_Canvas, m_eMapType ) )
 	{
 		bSuccess = false;
 	}
 
 	// Try to Save scene game objects
-	if ( !pTilemapLoader->SaveGameObjects( m_Registry, m_sObjectPath, true ) )
+	if ( m_bObjectLoadFailed )
+	{
+		SCION_WARN( "The game object file [{}] could not be loaded, so it was not saved over.", m_sObjectPath );
+	}
+	else if ( !pTilemapLoader->SaveGameObjectFile( m_Registry, m_sObjectPath ) )
 	{
 		bSuccess = false;
 	}

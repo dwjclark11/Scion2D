@@ -37,6 +37,7 @@
 #include "editor/displays/ProjectSettingsDisplay.h"
 #include "editor/displays/ProfilerDisplay.h"
 #include "editor/displays/ProjectModals.h"
+#include "editor/displays/LegacyTilemapModal.h"
 
 #include "editor/scene/SceneManager.h"
 #include "editor/loaders/ProjectSwitcher.h"
@@ -639,6 +640,7 @@ bool Application::CreateDisplays()
 	pDisplayHolder->displays.push_back( std::make_unique<ProjectSettingsDisplay>() );
 	pDisplayHolder->displays.push_back( std::make_unique<ProfilerDisplay>() );
 	pDisplayHolder->displays.push_back( std::make_unique<ProjectModals>() );
+	pDisplayHolder->displays.push_back( std::make_unique<LegacyTilemapModal>() );
 
 	return true;
 }

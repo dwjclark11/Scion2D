@@ -38,24 +38,9 @@ void ClearTileLayerCmd::undo()
 		ent.AddComponent<SpriteComponent>( tile.sprite );
 		ent.AddComponent<TileComponent>( static_cast<std::uint32_t>( ent.GetHandle() ) );
 
-		if ( tile.bCollider )
-		{
-			ent.AddComponent<BoxColliderComponent>( tile.boxCollider );
-		}
-
-		if ( tile.bPhysics )
-		{
-			ent.AddComponent<PhysicsComponent>( tile.physics );
-		}
-
 		if ( tile.bAnimation )
 		{
 			ent.AddComponent<AnimationComponent>( tile.animation );
-		}
-
-		if ( tile.bCircle )
-		{
-			ent.AddComponent<CircleColliderComponent>( tile.circleCollider );
 		}
 	}
 }

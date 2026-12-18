@@ -60,6 +60,7 @@ class TiledMapImporter
 		inline const bool TileIdExists( int id ) const { return id >= firstGID && id <= tileCount; }
 		std::tuple<int, int> GetTileStartXY( int id );
 		TileObject* GetObjectFromId( int id );
+		size_t GetObjectCount( int id ) const;
 	};
 };
 
