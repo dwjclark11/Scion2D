@@ -1,5 +1,6 @@
 #pragma once
 #include <sol/sol.hpp>
+#include <span>
 #include <SDL3_mixer/SDL_mixer.h>
 
 using Cursor = std::shared_ptr<struct SDL_Cursor>;
@@ -102,6 +103,13 @@ class AssetManager
 	bool AddFontFromMemory( const std::string& fontName, unsigned char* fontData, float fontSize = 32.f );
 
 	/*
+	 * @brief Same as above, but the length is known, so an empty buffer is rejected.
+	 * The font is baked into an atlas, so the buffer is not needed after the call.
+	 */
+	bool AddFontFromMemory( const std::string& fontName, std::span<const unsigned char> fontData,
+							float fontSize = 32.f );
+
+	/*
 	 * @brief Checks to see if the font exists based on the name and returns a std::shared_ptr<Font>.
 	 * @param An std::string for the font name to lookup.
 	 * @return Returns the desired font if it exists, else returns nullptr
@@ -136,6 +144,9 @@ class AssetManager
 	Scion::Rendering::Shader* GetShader( const std::string& shaderName );
 
 	bool AddAudio( const std::string& audioName, const std::string& filepath, Scion::Sounds::AudioType eType );
+	/*
+	 * The bytes are copied into the Audio object, so the caller can free its buffer right after the call.
+	 */
 	bool AddAudioFromMemory( const std::string& audioName, const unsigned char* audioData, size_t dataSize,
 							 Scion::Sounds::AudioType eType );
 

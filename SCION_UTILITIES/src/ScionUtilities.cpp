@@ -7,42 +7,6 @@
 
 namespace Scion::Utilities
 {
-std::string AssetTypeToStr( AssetType eAssetType )
-{
-	switch ( eAssetType )
-	{
-	case AssetType::TEXTURE: return "TEXTURE";
-	case AssetType::FONT: return "FONT";
-	case AssetType::SOUNDFX: return "SOUNDFX";
-	case AssetType::MUSIC: return "MUSIC";
-	case AssetType::SCENE: return "SCENE";
-	case AssetType::SHADER: return "SHADER";
-	case AssetType::PREFAB: return "PREFAB";
-	case AssetType::NO_TYPE: return "NO_TYPE";
-	}
-	return { "NO_TYPE" };
-}
-
-AssetType StrToAssetType( const std::string& sAssetType )
-{
-	if ( sAssetType == "TEXTURE" )
-		return AssetType::TEXTURE;
-	else if ( sAssetType == "FONT" )
-		return AssetType::FONT;
-	else if ( sAssetType == "SOUNDFX" )
-		return AssetType::SOUNDFX;
-	else if ( sAssetType == "MUSIC" )
-		return AssetType::MUSIC;
-	else if ( sAssetType == "SCENE" )
-		return AssetType::SCENE;
-	else if ( sAssetType == "SHADER" )
-		return AssetType::SHADER;
-	else if ( sAssetType == "PREFAB" )
-		return AssetType::PREFAB;
-
-	return AssetType::NO_TYPE;
-}
-
 namespace StringUtils
 {
 

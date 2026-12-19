@@ -1,34 +1,19 @@
 #pragma once
+#include "ScionFilesystem/Utilities/AssetPackFile.h"
 #include <rapidjson/document.h>
 
 namespace Scion::Utilities
 {
-enum class AssetType;
 class ThreadPool;
-} // namespace Scion::Utilities
-
-namespace Scion::Filesystem
-{
-class LuaSerializer;
 }
 
 namespace Scion::Editor
 {
 struct AssetPackagerParams
 {
-	std::string sAssetsPath{};
 	std::string sTempFilepath{};
 	std::string sDestinationPath{};
 	std::string sProjectPath{};
-};
-
-struct AssetConversionData
-{
-	std::string sInAssetFile{};
-	std::string sAssetName{};
-	Scion::Utilities::AssetType eType;
-	std::optional<float> optFontSize{ std::nullopt };
-	std::optional<bool> optPixelArt{ std::nullopt };
 };
 
 class AssetPackager
@@ -37,26 +22,23 @@ class AssetPackager
 	AssetPackager( const AssetPackagerParams& params, Scion::Utilities::ThreadPool& threadPool );
 	~AssetPackager();
 
-	void PackageAssets( const rapidjson::Value& assets );
+	/* Returns false if any asset could not be packed. The reason is logged. */
+	bool PackageAssets( const rapidjson::Value& assets );
 
   private:
-	void ConvertAssetToLuaTable( Scion::Filesystem::LuaSerializer& luaSerializer,
-								 const AssetConversionData& conversionData );
-
-	void CreateLuaAssetFiles( const std::string& sProjectPath, const rapidjson::Value& assets );
-	bool CompileLuaAssetFiles();
-	bool CreateAssetsZip();
-
 	struct AssetPackageStatus
 	{
 		std::string sError{};
 		bool bSuccess{ false };
 	};
 
-	AssetPackageStatus SerializeAssetsByType( const rapidjson::Value& assets,
-											  const std::filesystem::path& tempAssetsPath,
-											  const std::string& sAssetTypeName, const std::string& sContentPath,
-											  Scion::Utilities::AssetType eAssetType );
+	bool CreateAssetPacks( const rapidjson::Value& assets );
+	bool CreateAssetsZip();
+	/* Reads every pack back out of the zip and parses it, so a bad pack fails the build and not the game. */
+	bool VerifyAssetsZip( const std::filesystem::path& zipPath );
+
+	AssetPackageStatus WriteAssetPack( const rapidjson::Value& assets, const std::string& sAssetTypeName,
+									   const std::string& sContentPath, Scion::Filesystem::EPackAssetType ePackType );
 
   private:
 	Scion::Utilities::ThreadPool& m_ThreadPool;

@@ -274,7 +274,13 @@ void Packager::RunPackager()
 
 			AssetPackager assetPackager{ assetPackagerParams, m_ThreadPool };
 
-			assetPackager.PackageAssets( assets );
+			if ( !assetPackager.PackageAssets( assets ) )
+			{
+				SCION_ERROR( "Failed to package the game assets." );
+				UpdateProgress( 60.f, "Packaging failed. Please see logs." );
+				m_bHasError = true;
+				return;
+			}
 		}
 		else
 		{
@@ -760,7 +766,7 @@ void Packager::CopyFilesToDestination()
 							auto dest = configPath / path.filename();
 							fs::copy( path, dest, fs::copy_options::overwrite_existing );
 							SCION_LOG( "Copied file [{}] to [{}]", path.filename().string(), configPath.string() );
-						} // Only copy the master.luac and the config, possible asset luac files should be deleted.
+						} // Only the master.luac and the config are copied.
 						else if ( path.filename().string().find( "master.luac" ) != std::string::npos )
 						{
 							auto dest = scriptPath / path.filename();

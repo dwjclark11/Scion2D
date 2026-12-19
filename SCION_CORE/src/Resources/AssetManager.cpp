@@ -246,6 +246,28 @@ bool AssetManager::AddFontFromMemory( const std::string& fontName, unsigned char
 	return bSuccess;
 }
 
+bool AssetManager::AddFontFromMemory( const std::string& fontName, std::span<const unsigned char> fontData,
+									  float fontSize )
+{
+	if ( m_mapFonts.contains( fontName ) )
+	{
+		SCION_ERROR( "Failed to add font [{0}] -- Already Exists!", fontName );
+		return false;
+	}
+
+	auto pFont = Scion::Rendering::FontLoader::CreateFromMemory( fontData, fontSize );
+
+	if ( !pFont )
+	{
+		SCION_ERROR( "Failed to add font [{0}] from memory -- to the asset manager!", fontName );
+		return false;
+	}
+
+	auto [ itr, bSuccess ] = m_mapFonts.emplace( fontName, std::move( pFont ) );
+
+	return bSuccess;
+}
+
 Scion::Rendering::Font* AssetManager::GetFont( const std::string& fontName )
 {
 	auto fontItr = m_mapFonts.find( fontName );
@@ -367,7 +389,16 @@ bool AssetManager::AddAudioFromMemory( const std::string& audioName, const unsig
 		return false;
 	}
 
-	SDL_IOStream* pStream = SDL_IOFromConstMem( audioData, dataSize );
+	if ( !audioData || dataSize == 0 )
+	{
+		SCION_ERROR( "Failed to add audio [{}] from memory. The data is empty.", audioName );
+		return false;
+	}
+
+	// The mixer may read from the stream after this call, so the Audio object owns a copy of the bytes.
+	std::vector<unsigned char> ownedData{ audioData, audioData + dataSize };
+
+	SDL_IOStream* pStream = SDL_IOFromConstMem( ownedData.data(), ownedData.size() );
 	if ( !pStream )
 	{
 		SCION_ERROR( "Failed to add Audio from data. [{}]", SDL_GetError() );
@@ -381,8 +412,10 @@ bool AssetManager::AddAudioFromMemory( const std::string& audioName, const unsig
 		return false;
 	}
 
-	return m_mapAudio.emplace( audioName, std::make_unique<Scion::Sounds::Audio>( pAudio, eType, "From Memory" ) )
-		.second;
+	auto pAudioObject = std::make_unique<Scion::Sounds::Audio>( pAudio, eType, "From Memory" );
+	pAudioObject->SetSourceData( std::move( ownedData ) );
+
+	return m_mapAudio.emplace( audioName, std::move( pAudioObject ) ).second;
 }
 
 Scion::Sounds::Audio* AssetManager::GetAudio( const std::string& audioName )
