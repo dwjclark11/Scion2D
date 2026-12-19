@@ -8,10 +8,12 @@ add_executable(CoreTests
 	${CMAKE_SOURCE_DIR}/SCION_CORE/src/Loaders/GameObjectFile.cpp
 	${CMAKE_SOURCE_DIR}/SCION_CORE/src/Loaders/TilemapFile.cpp
 	${CMAKE_SOURCE_DIR}/SCION_CORE/src/Loaders/TilemapConversion.cpp
+	${CMAKE_SOURCE_DIR}/SCION_FILESYSTEM/src/AssetPackFile.cpp
 )
 
 target_include_directories(CoreTests PRIVATE
 	${CMAKE_SOURCE_DIR}/SCION_CORE/include
+	${CMAKE_SOURCE_DIR}/SCION_FILESYSTEM/include
 	${CMAKE_SOURCE_DIR}/SCION_UTILITIES/include
 )
 

@@ -1,5 +1,6 @@
 #pragma once
 #include <ScionUtilities/SDL_Wrappers.h>
+#include <vector>
 
 namespace Scion::Sounds
 {
@@ -41,6 +42,9 @@ class Audio
 	inline const std::string& GetFilename() const { return m_sFilename; }
 	inline const AudioType GetType() const { return m_eType; }
 
+	/* Keeps the bytes that the mixer may still be reading from. They are freed after the MIX_Audio. */
+	inline void SetSourceData( std::vector<unsigned char>&& data ) { m_SourceData = std::move( data ); }
+
 	[[nodiscard]] inline MIX_Audio* GetAudioPtr() const
 	{
 		if ( !m_pAudio )
@@ -50,6 +54,8 @@ class Audio
 	}
 
   private:
+	/* Declared before m_pAudio on purpose, so it is destroyed after it. */
+	std::vector<unsigned char> m_SourceData;
 	AudioUPtr m_pAudio;
 	AudioProperties m_Properties;
 	std::string m_sFilename;

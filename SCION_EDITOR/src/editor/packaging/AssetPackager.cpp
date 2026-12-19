@@ -1,11 +1,14 @@
 #include "editor/packaging/AssetPackager.h"
-#include "ScionUtilities/ScionUtilities.h"
 #include "ScionUtilities/HelperUtilities.h"
 #include "ScionUtilities/ThreadPool.h"
 
-#include "ScionFilesystem/Serializers/LuaSerializer.h"
-#include "editor/packaging/ScriptCompiler.h"
 #include "Logger/Logger.h"
+
+#include <array>
+#include <fstream>
+#include <future>
+#include <memory>
+#include <vector>
 #include <libzippp/libzippp.h>
 
 using namespace Scion::Filesystem;
@@ -13,6 +16,26 @@ namespace fs = std::filesystem;
 
 namespace Scion::Editor
 {
+namespace
+{
+/* The name is the key in the project file, the pack file name and the zip entry name. */
+struct PackedAssetType
+{
+	const char* pName;
+	EPackAssetType eType;
+};
+
+constexpr std::array<PackedAssetType, 4> PACKED_ASSET_TYPES{ {
+	{ "textures", EPackAssetType::TEXTURE },
+	{ "soundfx", EPackAssetType::SOUNDFX },
+	{ "music", EPackAssetType::MUSIC },
+	{ "fonts", EPackAssetType::FONT },
+} };
+
+constexpr const char* PACK_EXTENSION{ ".s2dpack" };
+constexpr const char* ZIP_FOLDER{ "ScionAssets" };
+} // namespace
+
 AssetPackager::AssetPackager( const AssetPackagerParams& params, Scion::Utilities::ThreadPool& threadPool )
 	: m_ThreadPool{ threadPool }
 	, m_Params{ params }
@@ -21,191 +44,194 @@ AssetPackager::AssetPackager( const AssetPackagerParams& params, Scion::Utilitie
 
 AssetPackager::~AssetPackager() = default;
 
-void AssetPackager::PackageAssets( const rapidjson::Value& assets )
+bool AssetPackager::PackageAssets( const rapidjson::Value& assets )
 {
 	try
 	{
-		CreateLuaAssetFiles( m_Params.sProjectPath, assets );
-
-		if ( !CompileLuaAssetFiles() )
+		if ( !CreateAssetPacks( assets ) )
 		{
-			SCION_ERROR( "Failed to compile the assets." );
-			return;
+			SCION_ERROR( "Failed to create the asset packs." );
+			return false;
 		}
 
 		if ( !CreateAssetsZip() )
 		{
 			SCION_ERROR( "Failed to archive files successfully." );
-			return;
+			return false;
 		}
 	}
 	catch ( const std::exception& ex )
 	{
 		SCION_ERROR( "Failed to package assets: {}", ex.what() );
+		return false;
 	}
+
+	return true;
 }
 
-void AssetPackager::ConvertAssetToLuaTable( Scion::Filesystem::LuaSerializer& luaSerializer,
-											const AssetConversionData& conversionData )
-{
-	std::fstream in{ conversionData.sInAssetFile, std::ios::in | std::ios::binary };
-	if ( !in.is_open() )
-		throw std::runtime_error( fmt::format( "Failed to open file [{}].", conversionData.sInAssetFile ) );
-
-	fs::path assetPath{ conversionData.sInAssetFile };
-
-	int readByte{ 0 };
-	std::size_t i{ 0U };
-	std::size_t count{ 0U };
-
-	try
-	{
-		luaSerializer.StartNewTable()
-			.AddKeyValuePair( "assetName", conversionData.sAssetName, true, false, false, true )
-			.AddKeyValuePair( "assetExt", assetPath.extension().string(), true, false, false, true )
-			.AddKeyValuePair(
-				"assetType", Scion::Utilities::AssetTypeToStr( conversionData.eType ), true, false, false, true );
-
-		if ( conversionData.eType == Scion::Utilities::AssetType::FONT )
-		{
-			luaSerializer.AddKeyValuePair( "fontSize",
-										   conversionData.optFontSize ? *conversionData.optFontSize : 32.f );
-		}
-		else if ( conversionData.eType == Scion::Utilities::AssetType::TEXTURE )
-		{
-			luaSerializer.AddKeyValuePair( "bPixelArt",
-										   conversionData.optPixelArt ? *conversionData.optPixelArt : true );
-		}
-
-		luaSerializer.StartNewTable( "data" );
-
-		while ( ( readByte = in.get() ) != EOF )
-		{
-			// Keep rows at 100
-			if ( count >= 100 )
-			{
-				luaSerializer.AddWords( ",", true );
-				count = 0;
-			}
-
-			luaSerializer.AddValue( fmt::format( "{:#04x}", readByte ), false );
-			++count;
-			++i;
-		}
-
-		luaSerializer
-			.EndTable() // Data
-			.AddKeyValuePair( "dataEnd", i - 1ull )
-			.AddKeyValuePair( "dataSize", i )
-			.EndTable(); // sAssetNum
-	}
-	catch ( const std::exception& ex )
-	{
-		throw std::runtime_error( fmt::format( "Failed to write [{}] at path [{}] to asset file. Error: {}",
-											   conversionData.sAssetName,
-											   conversionData.sInAssetFile,
-											   ex.what() ) );
-	}
-}
-
-void AssetPackager::CreateLuaAssetFiles( const std::string& sProjectPath, const rapidjson::Value& assets )
+bool AssetPackager::CreateAssetPacks( const rapidjson::Value& assets )
 {
 	if ( !fs::exists( fs::path{ m_Params.sTempFilepath } ) )
 	{
-		throw std::runtime_error(
-			fmt::format( "Failed to create lua asset files. Temp path [{}] does not exist or is invalid.",
-						 m_Params.sTempFilepath ) );
+		SCION_ERROR( "Failed to create asset packs. Temp path [{}] does not exist or is invalid.",
+					 m_Params.sTempFilepath );
+		return false;
 	}
 
-	fs::path tempAssetPath{ fmt::format( "{}{}{}", m_Params.sTempFilepath, PATH_SEPARATOR, "assets" ) };
-	m_Params.sAssetsPath = tempAssetPath.string();
-
-	if ( !fs::exists( tempAssetPath ) )
-	{
-		fs::create_directories( tempAssetPath );
-	}
-
-	std::string sContentPath = sProjectPath + PATH_SEPARATOR + "content";
-
+	const std::string sContentPath = m_Params.sProjectPath + PATH_SEPARATOR + "content";
 	if ( !fs::exists( fs::path{ sContentPath } ) )
 	{
-		throw std::runtime_error( fmt::format(
-			"Failed to create lua asset files. Content path [{}] does not exist or is invalid.", sContentPath ) );
+		SCION_ERROR( "Failed to create asset packs. Content path [{}] does not exist or is invalid.", sContentPath );
+		return false;
 	}
 
+	// One future per type. Each writes its own file, so they do not share anything.
 	std::vector<std::future<AssetPackageStatus>> assetFutures;
-	assetFutures.emplace_back( m_ThreadPool.Enqueue( [ & ] {
-		return SerializeAssetsByType(
-			assets, tempAssetPath, "textures", sContentPath, Scion::Utilities::AssetType::TEXTURE );
-	} ) );
-
-	assetFutures.emplace_back( m_ThreadPool.Enqueue( [ & ] {
-		return SerializeAssetsByType(
-			assets, tempAssetPath, "soundfx", sContentPath, Scion::Utilities::AssetType::SOUNDFX );
-	} ) );
-
-	assetFutures.emplace_back( m_ThreadPool.Enqueue( [ & ] {
-		return SerializeAssetsByType(
-			assets, tempAssetPath, "music", sContentPath, Scion::Utilities::AssetType::MUSIC );
-	} ) );
-
-	assetFutures.emplace_back( m_ThreadPool.Enqueue( [ & ] {
-		return SerializeAssetsByType( assets, tempAssetPath, "fonts", sContentPath, Scion::Utilities::AssetType::FONT );
-	} ) );
+	for ( const auto& packedType : PACKED_ASSET_TYPES )
+	{
+		assetFutures.emplace_back( m_ThreadPool.Enqueue(
+			[ & ] { return WriteAssetPack( assets, packedType.pName, sContentPath, packedType.eType ); } ) );
+	}
 
 	bool bHasError{ false };
-	std::string sErrorStr{};
 
-	std::ranges::for_each( assetFutures, [ & ]( auto& fut ) {
+	for ( auto& fut : assetFutures )
+	{
 		try
 		{
-			auto status = fut.get();
+			const auto status = fut.get();
 			if ( !status.bSuccess )
 			{
 				bHasError = true;
-				sErrorStr += status.sError + "\n";
+				SCION_ERROR( "{}", status.sError );
 			}
+		}
+		catch ( const std::exception& ex )
+		{
+			bHasError = true;
+			SCION_ERROR( "Failed to write an asset pack. {}", ex.what() );
 		}
 		catch ( ... )
 		{
 			bHasError = true;
-			sErrorStr += "Failed to serialize assets. Unknown Error.\n";
+			SCION_ERROR( "Failed to write an asset pack. Unknown Error." );
 		}
-	} );
-
-	if ( bHasError )
-	{
-		throw std::runtime_error( fmt::format( "Failed to serialize assets correctly. {}", sErrorStr ) );
 	}
+
+	return !bHasError;
 }
 
-bool AssetPackager::CompileLuaAssetFiles()
+AssetPackager::AssetPackageStatus AssetPackager::WriteAssetPack( const rapidjson::Value& assets,
+																 const std::string& sAssetTypeName,
+																 const std::string& sContentPath,
+																 EPackAssetType ePackType )
 {
-	ScriptCompiler scriptCompiler{};
+	// A pack left in the temp folder by an earlier run must not end up in the zip.
+	const fs::path packPath = fs::path{ m_Params.sTempFilepath } / ( sAssetTypeName + PACK_EXTENSION );
+	std::error_code removeEc;
+	fs::remove( packPath, removeEc );
 
-	for ( const auto& entry : fs::directory_iterator( fs::path{ m_Params.sAssetsPath } ) )
+	// A type that is not in the project has no pack.
+	if ( !assets.HasMember( sAssetTypeName.c_str() ) )
+		return { .bSuccess = true };
+
+	const rapidjson::Value& assetArray = assets[ sAssetTypeName.c_str() ];
+	if ( !assetArray.IsArray() )
 	{
-		if ( fs::is_directory( entry ) )
-			continue;
-
-		if ( fs::is_regular_file( entry.path() ) && entry.path().extension() == ".s2dasset" )
-		{
-			if ( !scriptCompiler.AddScript( entry.path().string() ) )
-			{
-				SCION_ERROR( "Failed to add script: [{}] to asset packager.", entry.path().string() );
-				return false;
-			}
-
-			scriptCompiler.SetOutputFileName( std::string{
-				( fs::path{ m_Params.sTempFilepath } / std::string{ entry.path().stem().string() + ".luac" } )
-					.string() } );
-
-			scriptCompiler.Compile();
-			scriptCompiler.ClearScripts();
-		}
+		return { .sError = fmt::format(
+					 "Failed to write the {} pack. \"{}\" must be an array.", sAssetTypeName, sAssetTypeName ),
+				 .bSuccess = false };
 	}
 
-	return true;
+	if ( assetArray.Empty() )
+		return { .bSuccess = true };
+
+	std::ofstream out{ packPath, std::ios::binary | std::ios::trunc };
+	if ( !out.is_open() )
+	{
+		return { .sError = fmt::format( "Failed to open the pack file [{}] for writing.", packPath.string() ),
+				 .bSuccess = false };
+	}
+
+	AssetPackWriter writer{ out, ePackType, static_cast<uint32_t>( assetArray.Size() ) };
+	PackDiagnostics diag;
+
+	uint32_t index{ 0 };
+	for ( const auto& jsonValue : assetArray.GetArray() )
+	{
+		if ( !jsonValue.IsObject() || !jsonValue.HasMember( "name" ) || !jsonValue[ "name" ].IsString() ||
+			 !jsonValue.HasMember( "path" ) || !jsonValue[ "path" ].IsString() )
+		{
+			return { .sError =
+						 fmt::format( "Failed to write the {} pack. Asset {} needs a string \"name\" and \"path\".",
+									  sAssetTypeName,
+									  index ),
+					 .bSuccess = false };
+		}
+
+		const std::string sName{ jsonValue[ "name" ].GetString() };
+		const std::string sFilePath{ sContentPath + PATH_SEPARATOR + jsonValue[ "path" ].GetString() };
+
+		std::vector<uint8_t> meta;
+
+		if ( ePackType == EPackAssetType::TEXTURE )
+		{
+			// The project file may not have the flag. The pack always stores a value.
+			bool bPixelArt{ true };
+			if ( jsonValue.HasMember( "bPixelArt" ) )
+			{
+				if ( !jsonValue[ "bPixelArt" ].IsBool() )
+				{
+					return { .sError = fmt::format(
+								 "Failed to write the textures pack. [{}] \"bPixelArt\" must be a bool.", sName ),
+							 .bSuccess = false };
+				}
+
+				bPixelArt = jsonValue[ "bPixelArt" ].GetBool();
+			}
+
+			meta = AssetPackFile::EncodeTextureMeta( bPixelArt );
+		}
+		else if ( ePackType == EPackAssetType::FONT )
+		{
+			float fontSize{ 32.f };
+			if ( jsonValue.HasMember( "fontSize" ) )
+			{
+				if ( !jsonValue[ "fontSize" ].IsNumber() )
+				{
+					return { .sError = fmt::format(
+								 "Failed to write the fonts pack. [{}] \"fontSize\" must be a number.", sName ),
+							 .bSuccess = false };
+				}
+
+				fontSize = jsonValue[ "fontSize" ].GetFloat();
+			}
+
+			meta = AssetPackFile::EncodeFontMeta( fontSize );
+		}
+
+		if ( !writer.AddEntry( sName, meta, fs::path{ sFilePath }, &diag ) )
+		{
+			return { .sError = fmt::format( "Failed to write the {} pack. {}", sAssetTypeName, diag.sError ),
+					 .bSuccess = false };
+		}
+
+		++index;
+	}
+
+	if ( !writer.Finish( &diag ) )
+	{
+		return { .sError = fmt::format( "Failed to finish the {} pack. {}", sAssetTypeName, diag.sError ),
+				 .bSuccess = false };
+	}
+
+	out.close();
+	if ( out.fail() )
+	{
+		return { .sError = fmt::format( "Failed to close the pack file [{}].", packPath.string() ), .bSuccess = false };
+	}
+
+	return { .bSuccess = true };
 }
 
 bool AssetPackager::CreateAssetsZip()
@@ -222,138 +248,89 @@ bool AssetPackager::CreateAssetsZip()
 	}
 
 	assetsDestination /= "ScionAssets.zip";
-	libzippp::ZipArchive zip{ assetsDestination.string() };
 
-	zip.setErrorHandlerCallback(
-		[]( const std::string& message, const std::string& strerror, int zip_error_code, int system_error_code ) {
-			SCION_ERROR( "Failed to archive assets: Message: [{}] - Error: [{}]", message, strerror );
-		} );
-
-	if ( !zip.open( libzippp::ZipArchive::Write ) )
 	{
-		SCION_ERROR( "Failed to open zip: {}", zip.getPath() );
+		libzippp::ZipArchive zip{ assetsDestination.string() };
+
+		zip.setErrorHandlerCallback(
+			[]( const std::string& message, const std::string& strerror, int zip_error_code, int system_error_code ) {
+				SCION_ERROR( "Failed to archive assets: Message: [{}] - Error: [{}]", message, strerror );
+			} );
+
+		if ( !zip.open( libzippp::ZipArchive::Write ) )
+		{
+			SCION_ERROR( "Failed to open zip: {}", zip.getPath() );
+			return false;
+		}
+
+		if ( !zip.addEntry( std::string{ ZIP_FOLDER } + "/" ) )
+		{
+			SCION_ERROR( "Failed to add entry to archive." );
+			zip.close();
+			return false;
+		}
+
+		for ( const auto& packedType : PACKED_ASSET_TYPES )
+		{
+			const std::string sPackFile{ std::string{ packedType.pName } + PACK_EXTENSION };
+			const fs::path packPath = fs::path{ m_Params.sTempFilepath } / sPackFile;
+
+			// A type with no assets has no pack.
+			if ( !fs::exists( packPath ) )
+				continue;
+
+			if ( !zip.addFile( std::string{ ZIP_FOLDER } + "/" + sPackFile, packPath.string() ) )
+			{
+				SCION_ERROR( "Failed to add {} to zip.", sPackFile );
+				zip.close();
+				return false;
+			}
+		}
+
+		// The files are read when the zip is closed, so a failure here is a failed archive.
+		if ( zip.close() != 0 )
+		{
+			SCION_ERROR( "Failed to write the zip [{}].", assetsDestination.string() );
+			return false;
+		}
+	}
+
+	return VerifyAssetsZip( assetsDestination );
+}
+
+bool AssetPackager::VerifyAssetsZip( const fs::path& zipPath )
+{
+	libzippp::ZipArchive zip{ zipPath.string() };
+	if ( !zip.open( libzippp::ZipArchive::ReadOnly ) )
+	{
+		SCION_ERROR( "Failed to reopen the zip [{}] to check it.", zipPath.string() );
 		return false;
 	}
 
-	if ( !zip.addEntry( std::string{ "ScionAssets/" } ) )
-	{
-		SCION_ERROR( "Failed to add entry to archive." );
-		zip.close();
-		return false;
-	}
+	bool bValid{ true };
 
-	const std::string texturePath{ fmt::format( "{}{}{}", m_Params.sTempFilepath, PATH_SEPARATOR, "textures.luac" ) };
-	if ( fs::exists( texturePath ) )
+	for ( const auto& entry : zip.getEntries() )
 	{
-		if ( !zip.addFile( fmt::format( "{}{}{}", "ScionAssets", PATH_SEPARATOR, "textures.luac" ), texturePath ) )
+		if ( entry.isDirectory() || fs::path{ entry.getName() }.extension() != PACK_EXTENSION )
+			continue;
+
+		std::unique_ptr<uint8_t[]> pBuffer{ static_cast<uint8_t*>( entry.readAsBinary() ) };
+		if ( !pBuffer )
 		{
-			SCION_ERROR( "Failed to add textures.luac to zip." );
-			zip.close();
-			return false;
+			SCION_ERROR( "Failed to read [{}] back from the zip.", entry.getName() );
+			bValid = false;
+			continue;
 		}
-	}
 
-	const std::string musicPath{ fmt::format( "{}{}{}", m_Params.sTempFilepath, PATH_SEPARATOR, "music.luac" ) };
-	if ( fs::exists( musicPath ) )
-	{
-		if ( !zip.addFile( fmt::format( "{}{}{}", "ScionAssets", PATH_SEPARATOR, "music.luac" ), musicPath ) )
+		PackDiagnostics diag;
+		if ( !AssetPackFile::Parse( pBuffer.get(), static_cast<size_t>( entry.getSize() ), &diag ) )
 		{
-			SCION_ERROR( "Failed to add music.luac to zip." );
-			zip.close();
-			return false;
-		}
-	}
-
-	const std::string soundFxPath{ fmt::format( "{}{}{}", m_Params.sTempFilepath, PATH_SEPARATOR, "soundfx.luac" ) };
-	if ( fs::exists( soundFxPath ) )
-	{
-		if ( !zip.addFile( fmt::format( "{}{}{}", "ScionAssets", PATH_SEPARATOR, "soundfx.luac" ), soundFxPath ) )
-		{
-			SCION_ERROR( "Failed to add soundfx.luac to zip." );
-			zip.close();
-			return false;
-		}
-	}
-
-	const std::string fontsPath{ fmt::format( "{}{}{}", m_Params.sTempFilepath, PATH_SEPARATOR, "fonts.luac" ) };
-	if ( fs::exists( fontsPath ) )
-	{
-		if ( !zip.addFile( fmt::format( "{}{}{}", "ScionAssets", PATH_SEPARATOR, "fonts.luac" ), fontsPath ) )
-		{
-			SCION_ERROR( "Failed to add fonts.luac to zip." );
-			zip.close();
-			return false;
+			SCION_ERROR( "The pack [{}] in the zip is not valid. {}", entry.getName(), diag.sError );
+			bValid = false;
 		}
 	}
 
 	zip.close();
-	return true;
-}
-
-AssetPackager::AssetPackageStatus AssetPackager::SerializeAssetsByType( const rapidjson::Value& assets,
-																		const std::filesystem::path& tempAssetsPath,
-																		const std::string& sAssetTypeName,
-																		const std::string& sContentPath,
-																		Scion::Utilities::AssetType eAssetType )
-{
-	const std::string sAssetFile{ sAssetTypeName + ".s2dasset" };
-	fs::path assetPath = tempAssetsPath / sAssetFile;
-
-	std::unique_ptr<LuaSerializer> pLuaSerializer{ nullptr };
-	try
-	{
-		pLuaSerializer = std::make_unique<LuaSerializer>( assetPath.string() );
-	}
-	catch ( const std::exception& ex )
-	{
-		std::string sError{ fmt::format( "Failed to serialize assets. {}", ex.what() ) };
-		return { .sError = sError, .bSuccess = false };
-	}
-
-	if ( assets.HasMember( sAssetTypeName.c_str() ) )
-	{
-		const rapidjson::Value& assetArray = assets[ sAssetTypeName.c_str() ];
-		if ( !assetArray.IsArray() )
-		{
-			std::string sError{ fmt::format( "Failed to serialize asset: File {} - Expecting \"{}\" must be an array",
-											 tempAssetsPath.string(),
-											 sAssetTypeName ) };
-
-			return { .sError = sError, .bSuccess = false };
-		}
-
-		pLuaSerializer->StartNewTable( "S2D_Assets" );
-
-		try
-		{
-			for ( const auto& jsonValue : assetArray.GetArray() )
-			{
-				std::string sPath{ sContentPath + PATH_SEPARATOR + jsonValue[ "path" ].GetString() };
-
-				AssetConversionData conversionData{
-					.sInAssetFile = sPath, .sAssetName = jsonValue[ "name" ].GetString(), .eType = eAssetType };
-
-				if ( eAssetType == Scion::Utilities::AssetType::FONT && jsonValue.HasMember( "fontSize" ) )
-				{
-					conversionData.optFontSize = jsonValue[ "fontSize" ].GetFloat();
-				}
-				else if ( eAssetType == Scion::Utilities::AssetType::TEXTURE && jsonValue.HasMember( "bPixelArt" ) )
-				{
-					conversionData.optPixelArt = jsonValue[ "bPixelArt" ].GetBool();
-				}
-
-				ConvertAssetToLuaTable( *pLuaSerializer, conversionData );
-			}
-		}
-		catch ( const std::exception& ex )
-		{
-			std::string sError{ fmt::format( "Failed to convert asset to lua table. {}", ex.what() ) };
-			return { .sError = sError, .bSuccess = false };
-		}
-
-		pLuaSerializer->EndTable(); // S2D_Assets
-	}
-
-	return { .bSuccess = true };
+	return bValid;
 }
 } // namespace Scion::Editor

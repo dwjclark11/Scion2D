@@ -28,6 +28,7 @@
 #include "Logger/CrashLogger.h"
 #include "ScionUtilities/HelperUtilities.h"
 #include "ScionUtilities/ScionUtilities.h"
+#include "ScionFilesystem/Utilities/AssetPackFile.h"
 
 #include "Windowing/Window/Window.h"
 #include "Windowing/Inputs/Mouse.h"
@@ -475,6 +476,62 @@ bool RuntimeApp::LoadPhysics()
 	return true;
 }
 
+namespace
+{
+/* Adds every asset of one pack. A bad pack stops the load, a bad asset is logged and skipped. */
+bool LoadPackFromBytes( Scion::Resources::AssetManager& assetManager, const uint8_t* pData, size_t size,
+						const std::string& sPackName )
+{
+	using namespace Scion::Filesystem;
+
+	PackDiagnostics diag;
+	auto view = AssetPackFile::Parse( pData, size, &diag );
+	if ( !view )
+	{
+		SCION_ERROR( "Asset pack [{}] is not valid. {}", sPackName, diag.sError );
+		return false;
+	}
+
+	for ( const auto& entry : view->entries )
+	{
+		bool bAdded{ false };
+
+		switch ( view->eType )
+		{
+		case EPackAssetType::TEXTURE: {
+			const auto meta = TextureMeta::Decode( entry.meta ).value_or( TextureMeta{} );
+			bAdded =
+				assetManager.AddTextureFromMemory( entry.sName, entry.data.data(), entry.data.size(), meta.bPixelArt );
+			break;
+		}
+		case EPackAssetType::FONT: {
+			const auto meta = FontMeta::Decode( entry.meta ).value_or( FontMeta{} );
+			bAdded = assetManager.AddFontFromMemory( entry.sName, entry.data, meta.fontSize );
+			break;
+		}
+		case EPackAssetType::MUSIC:
+			bAdded = assetManager.AddAudioFromMemory(
+				entry.sName, entry.data.data(), entry.data.size(), Scion::Sounds::AudioType::Music );
+			break;
+		case EPackAssetType::SOUNDFX:
+			bAdded = assetManager.AddAudioFromMemory(
+				entry.sName, entry.data.data(), entry.data.size(), Scion::Sounds::AudioType::Soundfx );
+			break;
+		case EPackAssetType::SHADER:
+		case EPackAssetType::INVALID:
+			SCION_WARN( "Asset pack [{}] holds shaders, which are not supported yet. Skipped.", sPackName );
+			return true;
+		}
+
+		if ( !bAdded )
+			SCION_ERROR(
+				"Failed to add {} [{}] from pack [{}].", PackAssetTypeName( view->eType ), entry.sName, sPackName );
+	}
+
+	return true;
+}
+} // namespace
+
 bool RuntimeApp::LoadZip()
 {
 	auto& assetManager = MAIN_REGISTRY().GetAssetManager();
@@ -483,122 +540,43 @@ bool RuntimeApp::LoadZip()
 
 	if ( !fs::exists( fs::path{ zipAssetsPath } ) )
 	{
-		throw std::runtime_error( fmt::format( "Failed to load zipped assets at path: {}", zipAssetsPath ) );
+		SCION_ERROR( "Failed to find the zipped assets at path: {}", zipAssetsPath );
+		return false;
 	}
 
 	libzippp::ZipArchive zipArchive{ zipAssetsPath };
-	zipArchive.open( libzippp::ZipArchive::ReadOnly );
-	std::vector<libzippp::ZipEntry> entries = zipArchive.getEntries();
-
-	using namespace Scion::Utilities;
-
-	for ( const auto& entry : entries )
+	if ( !zipArchive.open( libzippp::ZipArchive::ReadOnly ) )
 	{
-		auto text = entry.readAsText();
-		sol::state lua;
-		try
-		{
-			auto result = lua.safe_script( text );
-			if ( !result.valid() )
-			{
-				sol::error error = result;
-				throw error;
-			}
-		}
-		catch ( const sol::error& error )
-		{
-			SCION_ERROR( "Failed to read in assets! {}", error.what() );
-		}
-
-		sol::optional<sol::table> s2dAsset = lua[ "S2D_Assets" ];
-		if ( s2dAsset )
-		{
-			for ( const auto& [ index, assetTable ] : *s2dAsset )
-			{
-				sol::table asset = assetTable.as<sol::table>();
-				auto pS2DAsset = std::make_unique<S2DAsset>();
-				pS2DAsset->sName = asset[ "assetName" ].get_or( std::string{ "" } );
-				pS2DAsset->eType = StrToAssetType( asset[ "assetType" ].get_or( std::string{ "" } ) );
-				pS2DAsset->assetSize = asset[ "dataSize" ].get_or( 0U );
-				pS2DAsset->assetEnd = asset[ "dataEnd" ].get_or( 0U );
-
-				if ( pS2DAsset->eType == Scion::Utilities::AssetType::FONT )
-				{
-					pS2DAsset->optFontSize = asset[ "fontSize" ].get_or( 32.f );
-				}
-				else if ( pS2DAsset->eType == Scion::Utilities::AssetType::TEXTURE )
-				{
-					pS2DAsset->optPixelArt = asset[ "bPixelArt" ].get_or( false );
-				}
-
-				// Get the asset data
-				sol::table dataTable = asset[ "data" ];
-				for ( const auto& [ _, data ] : dataTable )
-				{
-					auto value = data.as<unsigned char>();
-					pS2DAsset->assetData.push_back( value );
-				}
-
-				m_mapS2DAssets[ pS2DAsset->eType ].push_back( std::move( pS2DAsset ) );
-			}
-		}
+		SCION_ERROR( "Failed to open the zipped assets at path: {}", zipAssetsPath );
+		return false;
 	}
 
-	for ( const auto& [ eType, assets ] : m_mapS2DAssets )
+	for ( const auto& entry : zipArchive.getEntries() )
 	{
-		switch ( eType )
+		if ( entry.isDirectory() || fs::path{ entry.getName() }.extension() != ".s2dpack" )
+			continue;
+
+		const libzippp_uint64 entrySize = entry.getSize();
+
+		// libzippp hands over a new[] buffer, which is freed with delete[]. The cast fits any libzippp version.
+		std::unique_ptr<uint8_t[]> pBuffer{ static_cast<uint8_t*>( entry.readAsBinary() ) };
+		if ( !pBuffer )
 		{
-		case AssetType::TEXTURE: {
-			for ( const auto& pTexAsset : assets )
-			{
-				if ( !assetManager.AddTextureFromMemory( pTexAsset->sName,
-														 pTexAsset->assetData.data(),
-														 pTexAsset->assetSize,
-														 ( pTexAsset->optPixelArt ? *pTexAsset->optPixelArt : true ) ) )
-				{
-					SCION_ERROR( "Failed to add texture [{}] from memory.", pTexAsset->sName );
-				}
-			}
-			break;
+			SCION_ERROR( "Failed to read the asset pack [{}] from the zip.", entry.getName() );
+			zipArchive.close();
+			return false;
 		}
-		case AssetType::MUSIC: {
-			for ( const auto& pMusicAsset : assets )
-			{
-				if ( !assetManager.AddAudioFromMemory( pMusicAsset->sName,
-													   pMusicAsset->assetData.data(),
-													   pMusicAsset->assetSize,
-													   Scion::Sounds::AudioType::Music ) )
-				{
-					SCION_ERROR( "Failed to add music [{}] from memory.", pMusicAsset->sName );
-				}
-			}
-			break;
-		}
-		case AssetType::SOUNDFX: {
-			for ( const auto& pSoundfxAsset : assets )
-			{
-				if ( !assetManager.AddAudioFromMemory( pSoundfxAsset->sName,
-													   pSoundfxAsset->assetData.data(),
-													   pSoundfxAsset->assetSize,
-													   Scion::Sounds::AudioType::Music ) )
-				{
-					SCION_ERROR( "Failed to add music [{}] from memory.", pSoundfxAsset->sName );
-				}
-			}
-			break;
-		}
-		case AssetType::FONT: {
-			for ( const auto& pFontAsset : assets )
-			{
-				if ( !assetManager.AddFontFromMemory( pFontAsset->sName,
-													  pFontAsset->assetData.data(),
-													  ( pFontAsset->optFontSize ? *pFontAsset->optFontSize : 32.f ) ) )
-				{
-					SCION_ERROR( "Failed to add font [{}] from memory.", pFontAsset->sName );
-				}
-			}
-			break;
-		}
+
+		const bool bLoaded =
+			LoadPackFromBytes( assetManager, pBuffer.get(), static_cast<size_t>( entrySize ), entry.getName() );
+
+		// Every asset is created from the bytes before this point, so the pack buffer is freed right here.
+		pBuffer.reset();
+
+		if ( !bLoaded )
+		{
+			zipArchive.close();
+			return false;
 		}
 	}
 

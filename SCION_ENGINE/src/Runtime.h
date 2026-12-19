@@ -16,12 +16,6 @@ namespace Scion::Core
 struct GameConfig;
 }
 
-namespace Scion::Utilities
-{
-enum class AssetType;
-struct S2DAsset;
-} // namespace Scion::Utilities
-
 namespace Scion::Engine
 {
 class RuntimeApp
@@ -52,7 +46,6 @@ class RuntimeApp
   private:
 	std::unique_ptr<Scion::Windowing::Window> m_pWindow;
 	std::unique_ptr<Scion::Core::GameConfig> m_pGameConfig;
-	std::unordered_map<Scion::Utilities::AssetType, std::vector<std::unique_ptr<Scion::Utilities::S2DAsset>>> m_mapS2DAssets;
 	SDL_Event m_Event;
 	bool m_bRunning;
 	/*

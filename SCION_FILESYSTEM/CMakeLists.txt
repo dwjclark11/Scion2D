@@ -7,25 +7,18 @@ endif()
 
 add_library(SCION_FILESYSTEM
 	# Dialogs
-	"include/ScionFilesystem/Dialogs/FileDialog.h"
 	"src/FileDialog.cpp"
 
 	# Serializers
-	"include/ScionFilesystem/Serializers/JSONSerializer.h"
-	"include/ScionFilesystem/Serializers/JSONSerializer.inl"
 	"src/JSONSerializer.cpp"
-	"include/ScionFilesystem/Serializers/LuaSerializer.h"
-	"include/ScionFilesystem/Serializers/LuaSerializer.inl"
 	"src/LuaSerializer.cpp"
 
 	# Process
-	"include/ScionFilesystem/Process/FileProcessor.h"
 	${FILE_PROCESSOR_PATH}
 
 	# Utilities
-	"include/ScionFilesystem/Utilities/DirectoryWatcher.h"
+	"src/AssetPackFile.cpp"
 	"src/DirectoryWatcher.cpp"
-	"include/ScionFilesystem/Utilities/FilesystemUtilities.h"
 	"src/FilesystemUtilities.cpp"
 )
 
