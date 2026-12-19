@@ -9,6 +9,7 @@
 #include "ScionUtilities/ThreadPool.h"
 
 #include "Core/CoreUtilities/ProjectInfo.h"
+#include "Core/Loaders/TilemapLoader.h"
 #include "Logger/Logger.h"
 #include <rapidjson/error/en.h>
 
@@ -444,7 +445,8 @@ std::string Packager::CreateConfigFile( const std::string& sTempFilepath )
 		.StartNewTable( "AudioParams" )
 		.AddKeyValuePair( "bGlobalEnabled", m_pPackageData->pGameConfig->audioConfig.bGlobalOverrideEnabled )
 		.AddKeyValuePair( "globalVolume", m_pPackageData->pGameConfig->audioConfig.globalVolumeOverride )
-		.AddKeyValuePair( "bMusicOverrideEnabled", m_pPackageData->pGameConfig->audioConfig.bMusicVolumeOverrideEnabled )
+		.AddKeyValuePair( "bMusicOverrideEnabled",
+						  m_pPackageData->pGameConfig->audioConfig.bMusicVolumeOverrideEnabled )
 		.AddKeyValuePair( "musicVolume", m_pPackageData->pGameConfig->audioConfig.musicVolumeOverride )
 		.AddKeyValuePair( "allocatedChannels", m_pPackageData->pGameConfig->audioConfig.GetAllocatedChannelCount() )
 		.EndTable() // AudioParams
@@ -660,8 +662,7 @@ std::vector<std::string> Packager::CreateSceneFiles( const std::string& sTempFil
 		fs::path sceneDataPath = *optContentPath / sSceneDataPath;
 		Scion::Core::ECS::Registry registry;
 		auto pSceneObject = std::make_unique<SceneObject>( sSceneName, sceneDataPath.string() );
-		auto sceneExportFiles =
-			pSceneObject->ExportSceneToLua( sSceneName, m_pPackageData->sTempDataPath, registry );
+		auto sceneExportFiles = pSceneObject->ExportSceneToLua( sSceneName, m_pPackageData->sTempDataPath, registry );
 
 		if ( !sceneExportFiles.IsValid() )
 		{
@@ -669,9 +670,8 @@ std::vector<std::string> Packager::CreateSceneFiles( const std::string& sTempFil
 			return {};
 		}
 
-		sceneFiles.push_back( sceneExportFiles.sTilemapFile);
-		sceneFiles.push_back( sceneExportFiles.sObjectFile);
-		sceneFiles.push_back( sceneExportFiles.sDataFile);
+		// The .stm tilemap and .sgo objects are copied to the game folder. They are not compiled with the scripts.
+		sceneFiles.push_back( sceneExportFiles.sDataFile );
 	}
 
 	return sceneFiles;
@@ -717,6 +717,15 @@ void Packager::CopyFilesToDestination()
 			fs::create_directories( scriptPath );
 		}
 
+		fs::path tilemapPath{ destination / Scion::Core::Loaders::PACKAGED_TILEMAP_FOLDER };
+		std::error_code removeEc;
+		fs::remove_all( tilemapPath, removeEc );
+		fs::create_directories( tilemapPath );
+
+		fs::path objectPath{ destination / Scion::Core::Loaders::PACKAGED_OBJECT_FOLDER };
+		fs::remove_all( objectPath, removeEc );
+		fs::create_directories( objectPath );
+
 		fs::path tempDataPath{ m_pPackageData->sTempDataPath };
 		if ( !fs::exists( tempDataPath ) )
 		{
@@ -726,6 +735,20 @@ void Packager::CopyFilesToDestination()
 		{
 			for ( const auto& entry : fs::directory_iterator( tempDataPath ) )
 			{
+				if ( entry.path().extension() == ".stm" && fs::is_regular_file( entry.path() ) )
+				{
+					auto dest = tilemapPath / entry.path().filename();
+					fs::copy( entry.path(), dest, fs::copy_options::overwrite_existing );
+					SCION_LOG( "Copied file [{}] to [{}]", entry.path().filename().string(), tilemapPath.string() );
+				}
+
+				if ( entry.path().extension() == ".sgo" && fs::is_regular_file( entry.path() ) )
+				{
+					auto dest = objectPath / entry.path().filename();
+					fs::copy( entry.path(), dest, fs::copy_options::overwrite_existing );
+					SCION_LOG( "Copied file [{}] to [{}]", entry.path().filename().string(), objectPath.string() );
+				}
+
 				if ( entry.path().extension() == ".luac" )
 				{
 					const auto& path = entry.path();

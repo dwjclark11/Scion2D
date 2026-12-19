@@ -217,9 +217,21 @@ void RuntimeApp::Initialize()
 
 	Scion::Core::Loaders::TilemapLoader tl{};
 
-	tl.LoadTilemapFromLuaTable( *mainRegistry.GetRegistry(), ( *lua )[ m_pGameConfig->sStartupScene + "_tilemap" ] );
-	tl.LoadGameObjectsFromLuaTable( *mainRegistry.GetRegistry(),
-									( *lua )[ m_pGameConfig->sStartupScene + "_objects" ] );
+	if ( !tl.LoadTilemapStm(
+			 *mainRegistry.GetRegistry(),
+			 Scion::Core::Loaders::TilemapLoader::GetPackagedTilemapPath( m_pGameConfig->sStartupScene ) ) )
+	{
+		throw std::runtime_error(
+			fmt::format( "Failed to load the tilemap of the startup scene [{}].", m_pGameConfig->sStartupScene ) );
+	}
+
+	if ( !tl.LoadGameObjectsSgo(
+			 *mainRegistry.GetRegistry(),
+			 Scion::Core::Loaders::TilemapLoader::GetPackagedObjectPath( m_pGameConfig->sStartupScene ) ) )
+	{
+		throw std::runtime_error(
+			fmt::format( "Failed to load the game objects of the startup scene [{}].", m_pGameConfig->sStartupScene ) );
+	}
 
 	pSceneManagerData->sSceneName = m_pGameConfig->sStartupScene;
 

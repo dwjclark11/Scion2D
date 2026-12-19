@@ -6,6 +6,8 @@
 #include "Core/ECS/Registry.h"
 #include "Core/Loaders/TilemapLoader.h"
 
+#include <filesystem>
+
 using namespace Scion::Core::ECS;
 
 namespace Scion::Core
@@ -104,16 +106,15 @@ void SceneManager::CreateLuaBind( sol::state& lua, ECS::Registry& registry )
 		"SceneManager",
 		sol::no_constructor,
 		"setCurrentScene",
-		[ &registry ]( const std::string& sSceneName )
-		{
+		[ &registry ]( const std::string& sSceneName ) {
 			auto* pSceneManagerData = registry.TryGetContext<std::unique_ptr<SceneManagerData>>();
-			if (!pSceneManagerData)
+			if ( !pSceneManagerData )
 			{
 				SCION_ERROR( "Scene manager data was not set correctly." );
 				return;
 			}
 
-			(*pSceneManagerData)->sSceneName = sSceneName;
+			( *pSceneManagerData )->sSceneName = sSceneName;
 		},
 		"changeScene",
 		[ & ]( const std::string& sSceneName ) {
@@ -121,6 +122,25 @@ void SceneManager::CreateLuaBind( sol::state& lua, ECS::Registry& registry )
 			if ( !pSceneManagerData )
 			{
 				SCION_ERROR( "Scene manager data was not set correctly." );
+				return false;
+			}
+
+			Scion::Core::Loaders::TilemapLoader tl{};
+
+			const auto sTilemapPath = Scion::Core::Loaders::TilemapLoader::GetPackagedTilemapPath( sSceneName );
+			std::error_code ec;
+			if ( !std::filesystem::exists( sTilemapPath, ec ) )
+			{
+				SCION_ERROR(
+					"Failed to change to scene [{}] - Tilemap file [{}] does not exist.", sSceneName, sTilemapPath );
+				return false;
+			}
+
+			const auto sObjectPath = Scion::Core::Loaders::TilemapLoader::GetPackagedObjectPath( sSceneName );
+			if ( !std::filesystem::exists( sObjectPath, ec ) )
+			{
+				SCION_ERROR(
+					"Failed to change to scene [{}] - Game object file [{}] does not exist.", sSceneName, sObjectPath );
 				return false;
 			}
 
@@ -134,10 +154,8 @@ void SceneManager::CreateLuaBind( sol::state& lua, ECS::Registry& registry )
 
 			registry.DestroyEntities();
 
-			Scion::Core::Loaders::TilemapLoader tl{};
-
-			tl.LoadTilemapFromLuaTable( registry, lua[ sSceneName + "_tilemap" ] );
-			tl.LoadGameObjectsFromLuaTable( registry, lua[ sSceneName + "_objects" ] );
+			tl.LoadTilemapStm( registry, sTilemapPath );
+			tl.LoadGameObjectsSgo( registry, sObjectPath );
 
 			return true;
 		},
@@ -150,15 +168,15 @@ void SceneManager::CreateLuaBind( sol::state& lua, ECS::Registry& registry )
 				return Scion::Core::Canvas{};
 			}
 
-			sol::optional<sol::table> optSceneData = lua[ (*pSceneManagerData)->sSceneName + "_data" ];
+			sol::optional<sol::table> optSceneData = lua[ ( *pSceneManagerData )->sSceneName + "_data" ];
 			if ( optSceneData )
 			{
 				if ( sol::optional<sol::table> optCanvas = ( *optSceneData )[ "canvas" ] )
 				{
 					return Scion::Core::Canvas{ .width = ( *optCanvas )[ "width" ].get_or( 640 ),
-											   .height = ( *optCanvas )[ "height" ].get_or( 480 ),
-											   .tileWidth = ( *optCanvas )[ "tileWidth" ].get_or( 16 ),
-											   .tileHeight = ( *optCanvas )[ "tileHeight" ].get_or( 16 ) };
+												.height = ( *optCanvas )[ "height" ].get_or( 480 ),
+												.tileWidth = ( *optCanvas )[ "tileWidth" ].get_or( 16 ),
+												.tileHeight = ( *optCanvas )[ "tileHeight" ].get_or( 16 ) };
 				}
 			}
 
@@ -173,16 +191,17 @@ void SceneManager::CreateLuaBind( sol::state& lua, ECS::Registry& registry )
 				return std::string{};
 			}
 
-			if ((*pSceneManagerData)->sDefaultMusic.empty())
+			if ( ( *pSceneManagerData )->sDefaultMusic.empty() )
 			{
 				sol::optional<sol::table> optSceneData = lua[ ( *pSceneManagerData )->sSceneName + "_data" ];
 				if ( optSceneData )
 				{
-					for (const auto& [key, value] : *optSceneData)
+					for ( const auto& [ key, value ] : *optSceneData )
 					{
 						std::string sKey = key.as<std::string>();
 					}
-					( *pSceneManagerData )->sDefaultMusic = ( *optSceneData )[ "default_music" ].get_or( std::string{} );
+					( *pSceneManagerData )->sDefaultMusic =
+						( *optSceneData )[ "default_music" ].get_or( std::string{} );
 				}
 			}
 
@@ -197,7 +216,7 @@ void SceneManager::CreateLuaBind( sol::state& lua, ECS::Registry& registry )
 				return std::string{};
 			}
 
-			return (*pSceneManagerData)->sSceneName;
+			return ( *pSceneManagerData )->sSceneName;
 		} );
 }
 

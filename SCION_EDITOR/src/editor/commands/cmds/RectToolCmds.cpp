@@ -70,21 +70,6 @@ void RectToolAddTilesCmd::redo()
 		{
 			addedTile.AddComponent<AnimationComponent>( tile.animation );
 		}
-
-		if ( tile.bCollider )
-		{
-			addedTile.AddComponent<BoxColliderComponent>( tile.boxCollider );
-		}
-
-		if ( tile.bCircle )
-		{
-			addedTile.AddComponent<CircleColliderComponent>( tile.circleCollider );
-		}
-
-		if ( tile.bPhysics )
-		{
-			addedTile.AddComponent<PhysicsComponent>( tile.physics );
-		}
 	}
 }
 
@@ -109,21 +94,6 @@ void RectToolRemoveTilesCmd::undo()
 		if ( tile.bAnimation )
 		{
 			addedTile.AddComponent<AnimationComponent>( tile.animation );
-		}
-
-		if ( tile.bCollider )
-		{
-			addedTile.AddComponent<BoxColliderComponent>( tile.boxCollider );
-		}
-
-		if ( tile.bCircle )
-		{
-			addedTile.AddComponent<CircleColliderComponent>( tile.circleCollider );
-		}
-
-		if ( tile.bPhysics )
-		{
-			addedTile.AddComponent<PhysicsComponent>( tile.physics );
 		}
 	}
 }

@@ -92,6 +92,10 @@ class Scene
 	bool m_bSceneLoaded;
 	/* All scenes will have a default player start. This flag will control it's use. */
 	bool m_bUsePlayerStart;
+	/* The tilemap file exists but could not be read. It is never overwritten by a save, so it can be repaired. */
+	bool m_bTilemapLoadFailed{ false };
+	/* The game object file exists but could not be read. It is never overwritten by a save, so it can be repaired. */
+	bool m_bObjectLoadFailed{ false };
 
 	Scion::Core::Canvas m_Canvas;
 

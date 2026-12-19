@@ -27,12 +27,8 @@ struct Tile
 	Scion::Core::ECS::TransformComponent transform{};
 	Scion::Core::ECS::SpriteComponent sprite{};
 	Scion::Core::ECS::AnimationComponent animation{};
-	Scion::Core::ECS::BoxColliderComponent boxCollider{};
-	Scion::Core::ECS::CircleColliderComponent circleCollider{};
-	Scion::Core::ECS::PhysicsComponent physics{};
-	Scion::Physics::ObjectData objectData{};
 
-	bool bCollider{ false }, bAnimation{ false }, bPhysics{ false }, bCircle{ false };
+	bool bAnimation{ false };
 };
 
 constexpr Scion::Rendering::Color XAXIS_GIZMO_COLOR = { 255, 0, 0, 175 };

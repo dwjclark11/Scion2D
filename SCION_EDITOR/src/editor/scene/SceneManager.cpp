@@ -286,6 +286,15 @@ void EditorSceneManager::CreateSceneManagerLuaBind( sol::state& lua )
 			}
 
 			auto pSceneObject = dynamic_cast<SceneObject*>( pScene );
+			if ( pSceneObject && pSceneObject->IsTilemapUpgradePending() )
+			{
+				SCION_ERROR( "Failed to change to scene [{}] - Its old tilemap has tile colliders that need a choice. "
+							 "Open the scene once in the editor to upgrade it.",
+							 sSceneName );
+				pSceneObject->CancelLegacyTilemapUpgrade();
+				return false;
+			}
+
 			SCION_ASSERT( pSceneObject && "Scene Must be a valid Scene Object If run in the editor!" );
 			if ( !pSceneObject )
 			{

@@ -57,32 +57,11 @@ void RectFillTool::CreateTiles()
 
 			createdTile.sprite = sprite;
 
-			if ( m_pMouseTile->bCollider )
-			{
-				tile.AddComponent<BoxColliderComponent>( m_pMouseTile->boxCollider );
-				createdTile.boxCollider = m_pMouseTile->boxCollider;
-				createdTile.bCollider = true;
-			}
-
-			if ( m_pMouseTile->bCircle )
-			{
-				tile.AddComponent<CircleColliderComponent>( m_pMouseTile->circleCollider );
-				createdTile.circleCollider = m_pMouseTile->circleCollider;
-				createdTile.bCircle = true;
-			}
-
 			if ( m_pMouseTile->bAnimation )
 			{
 				tile.AddComponent<AnimationComponent>( m_pMouseTile->animation );
 				createdTile.animation = m_pMouseTile->animation;
 				createdTile.bAnimation = true;
-			}
-
-			if ( m_pMouseTile->bPhysics )
-			{
-				tile.AddComponent<PhysicsComponent>( m_pMouseTile->physics );
-				createdTile.physics = m_pMouseTile->physics;
-				createdTile.bPhysics = true;
 			}
 
 			tile.AddComponent<TileComponent>( static_cast<uint32_t>( tile.GetHandle() ) );
@@ -129,28 +108,10 @@ void RectFillTool::RemoveTiles()
 		removedTile.transform = tileToRemove.GetComponent<TransformComponent>();
 		removedTile.sprite = tileToRemove.GetComponent<SpriteComponent>();
 
-		if ( tileToRemove.HasComponent<BoxColliderComponent>() )
-		{
-			removedTile.boxCollider = tileToRemove.GetComponent<BoxColliderComponent>();
-			removedTile.bCollider = true;
-		}
-
-		if ( tileToRemove.HasComponent<CircleColliderComponent>() )
-		{
-			removedTile.circleCollider = tileToRemove.GetComponent<CircleColliderComponent>();
-			removedTile.bCircle = true;
-		}
-
 		if ( tileToRemove.HasComponent<AnimationComponent>() )
 		{
 			removedTile.animation = tileToRemove.GetComponent<AnimationComponent>();
 			removedTile.bAnimation = true;
-		}
-
-		if ( tileToRemove.HasComponent<PhysicsComponent>() )
-		{
-			removedTile.physics = tileToRemove.GetComponent<PhysicsComponent>();
-			removedTile.bPhysics = true;
 		}
 
 		tileToRemove.Destroy();

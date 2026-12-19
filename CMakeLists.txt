@@ -68,6 +68,7 @@ find_package(Lua REQUIRED)
 find_package(sol2 CONFIG REQUIRED)
 find_package(RapidJSON CONFIG REQUIRED)
 find_package(libzippp CONFIG REQUIRED)
+find_package(ZLIB REQUIRED)
 
 add_subdirectory(shared_pch)
 # Register pch.hpp as a precompiled header
@@ -101,4 +102,10 @@ include(cmake/AddResources.cmake)
 include(cmake/imgui.cmake)
 add_subdirectory(SCION_EDITOR)
 add_subdirectory(crash_reporter)
+
+option(SCION_BUILD_TESTS "Build the Scion unit tests" ON)
+if(SCION_BUILD_TESTS)
+	enable_testing()
+	add_subdirectory(tests/CoreTests)
+endif()
 

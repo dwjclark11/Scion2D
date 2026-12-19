@@ -84,21 +84,6 @@ void CreateTileToolAddCmd::redo()
 	{
 		tile.AddComponent<AnimationComponent>( pTile->animation );
 	}
-
-	if ( pTile->bCollider )
-	{
-		tile.AddComponent<BoxColliderComponent>( pTile->boxCollider );
-	}
-
-	if ( pTile->bCircle )
-	{
-		tile.AddComponent<CircleColliderComponent>( pTile->circleCollider );
-	}
-
-	if ( pTile->bPhysics )
-	{
-		tile.AddComponent<PhysicsComponent>( pTile->physics );
-	}
 }
 
 void CreateTileToolRemoveCmd::undo()
@@ -127,21 +112,6 @@ void CreateTileToolRemoveCmd::undo()
 	if ( pTile->bAnimation )
 	{
 		tile.AddComponent<AnimationComponent>( pTile->animation );
-	}
-
-	if ( pTile->bCollider )
-	{
-		tile.AddComponent<BoxColliderComponent>( pTile->boxCollider );
-	}
-
-	if ( pTile->bCircle )
-	{
-		tile.AddComponent<CircleColliderComponent>( pTile->circleCollider );
-	}
-
-	if ( pTile->bPhysics )
-	{
-		tile.AddComponent<PhysicsComponent>( pTile->physics );
 	}
 }
 

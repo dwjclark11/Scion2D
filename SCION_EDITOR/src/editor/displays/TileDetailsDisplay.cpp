@@ -151,44 +151,11 @@ void TileDetailsDisplay::Draw()
 	ImGui::Separator();
 	ImGui::AddSpaces( 2 );
 
-	ImGui::InlineLabel( "Box Collider" );
-	ImGui::Checkbox( "##Box_Collider", &tileData.bCollider );
-	if ( tileData.bCollider )
-	{
-		DrawComponentsUtil::DrawComponentInfo( tileData.boxCollider );
-	}
-
-	ImGui::AddSpaces( 2 );
-	ImGui::Separator();
-	ImGui::AddSpaces( 2 );
-
-	ImGui::InlineLabel( "Circle Collider" );
-	ImGui::Checkbox( "##Cicle_Collider", &tileData.bCircle );
-	if ( tileData.bCircle )
-	{
-		DrawComponentsUtil::DrawComponentInfo( tileData.circleCollider );
-	}
-
-	ImGui::AddSpaces( 2 );
-	ImGui::Separator();
-	ImGui::AddSpaces( 2 );
-
 	ImGui::InlineLabel( "Animation" );
 	ImGui::Checkbox( "##Animation", &tileData.bAnimation );
 	if ( tileData.bAnimation )
 	{
 		DrawComponentsUtil::DrawComponentInfo( tileData.animation );
-	}
-
-	ImGui::AddSpaces( 2 );
-	ImGui::Separator();
-	ImGui::AddSpaces( 2 );
-
-	ImGui::InlineLabel( "Physics" );
-	ImGui::Checkbox( "##Physics", &tileData.bPhysics );
-	if ( tileData.bPhysics )
-	{
-		DrawComponentsUtil::DrawComponentInfo( tileData.physics );
 	}
 
 	ImGui::AddSpaces( 2 );

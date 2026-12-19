@@ -4,6 +4,7 @@
 #include "Core/ECS/MetaUtilities.h"
 #include "Core/ECS/MainRegistry.h"
 #include "Core/Loaders/TilemapLoader.h"
+#include "Core/Loaders/TilemapConversion.h"
 #include "Core/Events/EventDispatcher.h"
 
 #include "Core/CoreUtilities/ProjectInfo.h"
@@ -230,28 +231,10 @@ bool SceneObject::ClearTileLayer( int layer )
 		removedTile.transform = ent.GetComponent<TransformComponent>();
 		removedTile.sprite = ent.GetComponent<SpriteComponent>();
 
-		if ( auto* boxCollider = ent.TryGetComponent<BoxColliderComponent>() )
-		{
-			removedTile.bCollider = true;
-			removedTile.boxCollider = *boxCollider;
-		}
-
-		if ( auto* circleCollider = ent.TryGetComponent<CircleColliderComponent>() )
-		{
-			removedTile.bCircle = true;
-			removedTile.circleCollider = *circleCollider;
-		}
-
 		if ( auto* animation = ent.TryGetComponent<AnimationComponent>() )
 		{
 			removedTile.bAnimation = true;
 			removedTile.animation = *animation;
-		}
-
-		if ( auto* physics = ent.TryGetComponent<PhysicsComponent>() )
-		{
-			removedTile.bPhysics = true;
-			removedTile.physics = *physics;
 		}
 
 		ent.Destroy();
@@ -528,14 +511,230 @@ bool SceneObject::LoadScene()
 		AddGameObjectByTag( ent.GetName(), entity );
 	}
 
+	// An old .json tilemap or object file is upgraded to .stm and .sgo. Tile colliders need the user's choice first.
+	m_bUpgradePending = false;
+	m_PendingColliderTiles = 0;
+	const bool bTilemapOld = bSceneLoaded && !m_bTilemapLoadFailed && !TilemapLoader::IsStmFile( m_sTilemapPath );
+	const bool bObjectsOld = bSceneLoaded && !m_bObjectLoadFailed && !TilemapLoader::IsSgoFile( m_sObjectPath );
+	if ( bTilemapOld || bObjectsOld )
+	{
+		if ( bTilemapOld )
+		{
+			m_PendingColliderTiles = TilemapLoader::CountLegacyColliderTiles( m_Registry );
+		}
+
+		if ( m_PendingColliderTiles > 0 )
+		{
+			m_bUpgradePending = true;
+		}
+		else
+		{
+			UpgradeLegacyTilemap( ELegacyColliderChoice::Drop );
+		}
+	}
+
 	return bSceneLoaded;
 }
 
 bool SceneObject::UnloadScene( bool bSaveScene )
 {
+	// A scene that waits for the user's choice writes nothing while it unloads.
 	bool bSuccess = Scene::UnloadScene( bSaveScene );
+	m_bUpgradePending = false;
+	m_PendingColliderTiles = 0;
 	m_mapTagToEntity.clear();
 	return bSuccess;
+}
+
+bool SceneObject::UpgradeLegacyTilemap( ELegacyColliderChoice eChoice )
+{
+	const bool bTilemapOld = m_bSceneLoaded && !m_bTilemapLoadFailed && !TilemapLoader::IsStmFile( m_sTilemapPath );
+	const bool bObjectsOld = m_bSceneLoaded && !m_bObjectLoadFailed && !TilemapLoader::IsSgoFile( m_sObjectPath );
+	if ( !bTilemapOld && !bObjectsOld )
+		return false;
+
+	// Writing is allowed again from here on.
+	m_bUpgradePending = false;
+
+	const fs::path oldPath{ m_sTilemapPath };
+	fs::path newPath{ oldPath };
+	if ( bTilemapOld )
+	{
+		newPath.replace_extension( ".stm" );
+	}
+
+	const fs::path oldObjectPath{ m_sObjectPath };
+	fs::path newObjectPath{ oldObjectPath };
+	if ( bObjectsOld )
+	{
+		newObjectPath.replace_extension( ".sgo" );
+	}
+
+	std::error_code ec;
+	const bool bNewTilemapExisted = bTilemapOld && fs::exists( newPath, ec );
+	const bool bNewObjectsExisted = bObjectsOld && fs::exists( newObjectPath, ec );
+
+	// Removes the files this upgrade created, when it fails before the scene data points to them.
+	const auto RemoveNewFiles = [ & ]() {
+		std::error_code removeEc;
+		if ( bTilemapOld && !bNewTilemapExisted )
+		{
+			fs::remove( newPath, removeEc );
+		}
+
+		if ( bObjectsOld && !bNewObjectsExisted )
+		{
+			fs::remove( newObjectPath, removeEc );
+		}
+	};
+
+	size_t animatedTiles{ 0 };
+	for ( [[maybe_unused]] auto entity : m_Registry.GetRegistry().view<TileComponent, AnimationComponent>() )
+	{
+		++animatedTiles;
+	}
+
+	// The new tilemap comes first. Nothing in memory or in the old files has changed if this fails.
+	TilemapLoader loader{};
+	TileCollectStats stats{};
+	if ( bTilemapOld && !loader.SaveTilemapStm( m_Registry, newPath.string(), m_Canvas, m_eMapType, &stats ) )
+	{
+		SCION_ERROR( "Failed to upgrade the tilemap of scene [{}]. The old files are unchanged.", m_sSceneName );
+		RemoveNewFiles();
+		return false;
+	}
+
+	// Only an old tilemap has tile colliders. They become game objects before the object file is written.
+	LegacyColliderResult colliders{};
+	if ( bTilemapOld )
+	{
+		colliders = TilemapLoader::ConvertLegacyTileColliders(
+			m_Registry, eChoice == ELegacyColliderChoice::Convert, [ this ]( const std::string& sName ) {
+				return m_mapTagToEntity.contains( sName );
+			} );
+
+		for ( const auto& [ sName, entity ] : colliders.objects )
+		{
+			m_mapTagToEntity.emplace( sName, entity );
+		}
+	}
+
+	// Count first, then write. Nothing points to the new files yet if this fails.
+	const size_t objectCount = loader.CollectGameObjectData( m_Registry ).objects.size();
+	if ( bObjectsOld && !loader.SaveGameObjectsSgo( m_Registry, newObjectPath.string() ) )
+	{
+		SCION_ERROR( "Failed to upgrade the game objects of scene [{}]. The old files are unchanged.", m_sSceneName );
+		RemoveNewFiles();
+
+		// The colliders are gone from the tiles in memory, so nothing more may be saved from this scene.
+		if ( colliders.tilesWithColliders > 0 )
+		{
+			UnloadScene( false );
+		}
+
+		return false;
+	}
+
+	const std::string sPrevTilemapPath = m_sTilemapPath;
+	const std::string sPrevObjectPath = m_sObjectPath;
+	m_sTilemapPath = newPath.string();
+	m_sObjectPath = newObjectPath.string();
+	if ( !SaveSceneData( true ) )
+	{
+		SCION_ERROR( "Failed to save the upgraded scene [{}]. The old files were kept.", m_sSceneName );
+
+		m_sTilemapPath = sPrevTilemapPath;
+		m_sObjectPath = sPrevObjectPath;
+
+		// The colliders are gone from the tiles in memory, so nothing more may be saved from this scene.
+		if ( colliders.tilesWithColliders > 0 )
+		{
+			UnloadScene( false );
+		}
+
+		return false;
+	}
+
+	// The old files are kept next to the new ones, never deleted.
+	const auto BackupOldFile = [ & ]( const fs::path& oldFile ) {
+		std::error_code bakEc;
+		if ( !fs::exists( oldFile, bakEc ) )
+		{
+			return;
+		}
+
+		fs::path bakPath{ oldFile };
+		bakPath += ".bak";
+		for ( int i = 1; fs::exists( bakPath, bakEc ); ++i )
+		{
+			bakPath = oldFile;
+			bakPath += fmt::format( ".bak{}", i );
+		}
+
+		fs::rename( oldFile, bakPath, bakEc );
+		if ( bakEc )
+		{
+			SCION_WARN( "The scene [{}] was upgraded, but the old file [{}] could not be renamed to .bak - {}",
+						m_sSceneName,
+						oldFile.string(),
+						bakEc.message() );
+		}
+	};
+
+	if ( bTilemapOld )
+	{
+		BackupOldFile( oldPath );
+	}
+
+	if ( bObjectsOld )
+	{
+		BackupOldFile( oldObjectPath );
+	}
+
+	std::string sColliderReport{ "no tile colliders" };
+	if ( colliders.tilesWithColliders > 0 )
+	{
+		sColliderReport = fmt::format( "{} tile colliders {}",
+									   colliders.tilesWithColliders,
+									   eChoice == ELegacyColliderChoice::Convert
+										   ? fmt::format( "converted to game objects in group {}",
+														  Scion::Core::Loaders::LEGACY_TILE_COLLIDER_GROUP )
+										   : std::string{ "dropped" } );
+	}
+
+	std::string sTilemapReport{ "tilemap unchanged" };
+	if ( bTilemapOld )
+	{
+		sTilemapReport = fmt::format( "[{}]: {} tiles, {} on the grid, {} overrides, {} palette entries, "
+									  "{} animated tiles in {} animated entries, {}",
+									  newPath.filename().string(),
+									  stats.tilesIn - stats.tilesSkipped,
+									  stats.tilesOnGrid,
+									  stats.tilesOverride,
+									  stats.paletteEntries,
+									  animatedTiles,
+									  stats.animatedEntries,
+									  sColliderReport );
+	}
+
+	std::string sObjectReport{ "objects unchanged" };
+	if ( bObjectsOld )
+	{
+		sObjectReport = fmt::format( "[{}]: {} game objects", newObjectPath.filename().string(), objectCount );
+	}
+
+	SCION_LOG( "Upgraded scene [{}] - tilemap {} - objects {}. The old files were kept as .bak.",
+			   m_sSceneName,
+			   sTilemapReport,
+			   sObjectReport );
+
+	return true;
+}
+
+void SceneObject::CancelLegacyTilemapUpgrade()
+{
+	SCION_LOG( "Cancelled opening scene [{}]. Nothing was changed.", m_sSceneName );
+	UnloadScene( false );
 }
 
 SceneExportFiles SceneObject::ExportSceneToLua( const std::string& sSceneName, const std::string& sExportPath,
@@ -622,8 +821,28 @@ SceneExportFiles SceneObject::ExportSceneToLua( const std::string& sSceneName, c
 		}
 	}
 
+	// A scene with an old .json tilemap must be upgraded in the editor first. The package never silently
+	// drops its tile colliders.
+	if ( !TilemapLoader::IsStmFile( m_sTilemapPath ) )
+	{
+		SCION_ERROR( "Failed to package scene [{}]. Its tilemap [{}] is in the old .json format. Open the scene once "
+					 "in the editor to upgrade it, then package again.",
+					 sSceneName,
+					 m_sTilemapPath );
+		return {};
+	}
+
+	if ( !TilemapLoader::IsSgoFile( m_sObjectPath ) )
+	{
+		SCION_ERROR( "Failed to package scene [{}]. Its game object file [{}] is in the old .json format. Open the "
+					 "scene once in the editor to upgrade it, then package again.",
+					 sSceneName,
+					 m_sObjectPath );
+		return {};
+	}
+
 	auto pTilemapLoader = std::make_unique<TilemapLoader>();
-	if ( !pTilemapLoader->LoadTilemap( registry, m_sTilemapPath, true ) )
+	if ( !pTilemapLoader->LoadTilemapStm( registry, m_sTilemapPath ) )
 	{
 		SCION_ERROR( "Failed to load tilemap [{}]", m_sTilemapPath );
 		return {};
@@ -632,9 +851,9 @@ SceneExportFiles SceneObject::ExportSceneToLua( const std::string& sSceneName, c
 	EnsureLegacyLayersMigrated();
 	ApplyLegacyLayerRemap( registry );
 
-	if ( !pTilemapLoader->LoadGameObjects( registry, m_sObjectPath, true ) )
+	if ( !pTilemapLoader->LoadGameObjectsSgo( registry, m_sObjectPath ) )
 	{
-		SCION_ERROR( "Failed to load game object map [{}]", m_sObjectPath );
+		SCION_ERROR( "Failed to load game object file [{}]", m_sObjectPath );
 		return {};
 	}
 
@@ -650,21 +869,21 @@ SceneExportFiles SceneObject::ExportSceneToLua( const std::string& sSceneName, c
 		return {};
 	}
 
-	fs::path tilemapLua{ exportPath };
-	tilemapLua /= sSceneName + "_tilemap.lua";
+	fs::path tilemapStm{ exportPath };
+	tilemapStm /= TilemapLoader::GetPackagedTilemapName( sSceneName );
 
-	if ( !pTilemapLoader->SaveTilemap( registry, tilemapLua.string(), false ) )
+	if ( !pTilemapLoader->SaveTilemapStm( registry, tilemapStm.string(), m_Canvas, m_eMapType ) )
 	{
-		SCION_ERROR( "Failed to export scene [{}] to lua.", sSceneName );
+		SCION_ERROR( "Failed to export the tilemap of scene [{}].", sSceneName );
 		return {};
 	}
 
-	fs::path objectLua{ exportPath };
-	objectLua /= sSceneName + "_objects.lua";
+	fs::path objectSgo{ exportPath };
+	objectSgo /= TilemapLoader::GetPackagedObjectName( sSceneName );
 
-	if ( !pTilemapLoader->SaveGameObjects( registry, objectLua.string(), false ) )
+	if ( !pTilemapLoader->SaveGameObjectsSgo( registry, objectSgo.string() ) )
 	{
-		SCION_ERROR( "Failed to export scene [{}] to lua.", sSceneName );
+		SCION_ERROR( "Failed to export the game objects of scene [{}].", sSceneName );
 		return {};
 	}
 
@@ -701,7 +920,7 @@ SceneExportFiles SceneObject::ExportSceneToLua( const std::string& sSceneName, c
 		.EndTable(); // _data
 	pSerializer->FinishStream();
 
-	return { tilemapLua.string(), objectLua.string(), sceneDataPath.string() };
+	return { tilemapStm.string(), objectSgo.string(), sceneDataPath.string() };
 }
 
 bool SceneObject::CheckTagName( const std::string& sTagName )
@@ -907,6 +1126,12 @@ bool SceneObject::SaveSceneData( bool bOverride )
 		return true;
 	}
 
+	// An old tilemap that waits for the user's choice must not be written yet.
+	if ( m_bUpgradePending )
+	{
+		return true;
+	}
+
 	// Check to see if the scene data exists
 	fs::path tilemapPath{ m_sSceneDataPath };
 	if ( !fs::exists( tilemapPath ) )
@@ -981,13 +1206,21 @@ bool SceneObject::SaveSceneData( bool bOverride )
 
 	// Try to Save the tilemap
 	auto pTilemapLoader = std::make_unique<TilemapLoader>();
-	if ( !pTilemapLoader->SaveTilemap( m_Registry, m_sTilemapPath, true ) )
+	if ( m_bTilemapLoadFailed )
+	{
+		SCION_WARN( "The tilemap [{}] could not be loaded, so it was not saved over.", m_sTilemapPath );
+	}
+	else if ( !pTilemapLoader->SaveTilemapFile( m_Registry, m_sTilemapPath, m_Canvas, m_eMapType ) )
 	{
 		bSuccess = false;
 	}
 
 	// Try to Save scene game objects
-	if ( !pTilemapLoader->SaveGameObjects( m_Registry, m_sObjectPath, true ) )
+	if ( m_bObjectLoadFailed )
+	{
+		SCION_WARN( "The game object file [{}] could not be loaded, so it was not saved over.", m_sObjectPath );
+	}
+	else if ( !pTilemapLoader->SaveGameObjectFile( m_Registry, m_sObjectPath ) )
 	{
 		bSuccess = false;
 	}

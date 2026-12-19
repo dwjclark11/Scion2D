@@ -47,6 +47,7 @@ struct LegacySceneLayer
 
 struct SceneExportFiles
 {
+	/* The binary .stm tilemap and .sgo game objects. Only the data file is still Lua. */
 	std::string sTilemapFile{};
 	std::string sObjectFile{};
 	std::string sDataFile{};
@@ -56,6 +57,15 @@ struct SceneExportFiles
 		return !sTilemapFile.empty() && !sObjectFile.empty() && !sDataFile.empty() && fs::exists( sTilemapFile ) &&
 			   fs::exists( sObjectFile ) && fs::exists( sDataFile );
 	}
+};
+
+/* What to do with the colliders and physics of the tiles of an old tilemap. */
+enum class ELegacyColliderChoice
+{
+	/* Create one game object per tile collider, then remove the components from the tile. */
+	Convert,
+	/* Remove the components from the tiles. */
+	Drop
 };
 
 class SceneObject : public Scion::Core::Scene
@@ -181,6 +191,29 @@ class SceneObject : public Scion::Core::Scene
 	virtual bool LoadScene() override;
 	virtual bool UnloadScene( bool bSaveScene = true ) override;
 
+	/*
+	 * @brief An old .json tilemap that has tiles with colliders waits for the user to choose what happens
+	 * to them. While it waits, nothing is written for this scene.
+	 */
+	inline bool IsTilemapUpgradePending() const { return m_bUpgradePending; }
+	inline size_t GetPendingColliderTileCount() const { return m_PendingColliderTiles; }
+
+	/*
+	 * @brief Upgrades the old .json tilemap and game object files of the loaded scene to the binary .stm and .sgo
+	 * formats. A scene that has only one old file upgrades just that one.
+	 *
+	 * The .stm is written first. Then the tile colliders are converted or dropped, and the .sgo is written so it
+	 * includes the converted colliders. The scene data, tilemap and objects are saved, and each old file is renamed
+	 * to .json.bak. If anything fails, the old files are not changed.
+	 * @return true if the scene now uses the new files.
+	 */
+	bool UpgradeLegacyTilemap( ELegacyColliderChoice eChoice );
+
+	/*
+	 * @brief Closes the scene without writing anything. Used when the user cancels the upgrade.
+	 */
+	void CancelLegacyTilemapUpgrade();
+
 	SceneExportFiles ExportSceneToLua( const std::string& sSceneName, const std::string& sExportPath,
 									   Scion::Core::ECS::Registry& registry );
 
@@ -222,6 +255,10 @@ class SceneObject : public Scion::Core::Scene
 	std::map<std::string, entt::entity> m_mapTagToEntity;
 
 	SceneFolderManager m_FolderManager;
+
+	/* Set while an old tilemap with tile colliders waits for the user's choice. */
+	bool m_bUpgradePending{ false };
+	size_t m_PendingColliderTiles{ 0 };
 
 	std::unordered_set<int> m_HiddenTileLayers;
 	std::vector<LegacySceneLayer> m_LegacyLayers;
