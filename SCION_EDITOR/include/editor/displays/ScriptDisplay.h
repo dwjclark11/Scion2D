@@ -1,5 +1,6 @@
 #pragma once
 #include "IDisplay.h"
+#include <chrono>
 
 namespace Scion::Filesystem
 {
@@ -24,6 +25,7 @@ class ScriptDisplay : public IDisplay
 	void GenerateScriptList();
 	void WriteScriptListToFile();
 	void OnFileChanged( const std::filesystem::path& path, bool bModified );
+	bool FindScripts( std::vector<std::string>& scripts ) const;
 
   private:
 	std::vector<std::string> m_ScriptList;
@@ -35,6 +37,10 @@ class ScriptDisplay : public IDisplay
 
 	std::unique_ptr<Scion::Filesystem::DirectoryWatcher> m_pDirWatcher;
 	std::atomic_bool m_bFilesChanged;
+
+	// A save writes temp files and renames them, so one save is a burst of changes. The folder is read when it settles.
+	std::chrono::steady_clock::time_point m_RescanTime;
+	bool m_bRescanPending;
 };
 
 } // namespace Scion::Editor

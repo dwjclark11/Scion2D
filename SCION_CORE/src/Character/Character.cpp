@@ -86,7 +86,6 @@ Character::Character( const Scion::Core::ECS::Entity& entity )
 
 Character::~Character()
 {
-
 }
 
 StateMachine& Character::GetStateMachine()
@@ -185,27 +184,32 @@ void Character::CreateCharacterLuaBind( sol::state& lua, Scion::Core::ECS::Regis
 			if ( !comp.valid() )
 				return sol::lua_nil_t{};
 
-			const auto component = InvokeMetaFunction( GetIdType( comp ), "add_component"_hs, static_cast<Entity&>(character), comp, s );
+			const auto component =
+				InvokeMetaFunction( GetIdType( comp ), "add_component"_hs, static_cast<Entity&>( character ), comp, s );
 
 			return component ? component.cast<sol::reference>() : sol::lua_nil_t{};
 		},
 		"hasComponent",
 		[]( Character& character, const sol::table& comp ) {
-			const auto has_comp = InvokeMetaFunction( GetIdType( comp ), "has_component"_hs, static_cast<Entity&>(character) );
+			const auto has_comp =
+				InvokeMetaFunction( GetIdType( comp ), "has_component"_hs, static_cast<Entity&>( character ) );
 
 			return has_comp ? has_comp.cast<bool>() : false;
 		},
 		"getComponent",
 		[]( Character& character, const sol::table& comp, sol::this_state s ) {
-			const auto component = InvokeMetaFunction( GetIdType( comp ), "get_component"_hs, static_cast<Entity&>(character), s );
+			const auto component =
+				InvokeMetaFunction( GetIdType( comp ), "get_component"_hs, static_cast<Entity&>( character ), s );
 
 			return component ? component.cast<sol::reference>() : sol::lua_nil_t{};
 		},
 		"removeComponent",
 		[]( Character& character, const sol::table& comp ) {
-			const auto component = InvokeMetaFunction( GetIdType( comp ), "remove_component"_hs, static_cast<Entity&>(character) );
+			const auto removed =
+				InvokeMetaFunction( GetIdType( comp ), "remove_component"_hs, static_cast<Entity&>( character ) );
 
-			return component ? component.cast<sol::reference>() : sol::lua_nil_t{};
+			// entt returns how many were removed, not a Lua object
+			return removed && removed.cast<std::size_t>() > 0;
 		},
 		"getSprite",
 		[]( Character& character, sol::this_state s ) {

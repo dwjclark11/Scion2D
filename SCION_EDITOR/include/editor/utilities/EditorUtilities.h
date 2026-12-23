@@ -67,8 +67,12 @@ enum class EFileType
 
 EFileType GetFileType( const std::string& sPath );
 
+// Works from the name only, it never touches the disk. For entries that were already listed as a file or a folder.
+EFileType GetFileType( const std::filesystem::path& path, bool bIsDirectory );
+
 std::vector<std::string> SplitStr( const std::string& str, char delimiter );
 Scion::Rendering::Texture* GetIconTexture( const std::string& sPath );
+Scion::Rendering::Texture* GetIconTexture( EFileType eType );
 bool IsReservedPathOrFile( const std::filesystem::path& path );
 bool IsDefaultProjectPathOrFile( const std::filesystem::path& path, const Scion::Core::ProjectInfo& projectInfo );
 

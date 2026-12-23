@@ -18,6 +18,8 @@
 #include "ScionFilesystem/Serializers/LuaSerializer.h"
 
 #include <Rendering/Essentials/Texture.h>
+#include <algorithm>
+#include <cctype>
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
@@ -25,6 +27,19 @@ using namespace Scion::Editor::Events;
 using namespace Scion::Filesystem;
 
 namespace fs = std::filesystem;
+
+namespace
+{
+// How long the list of the folder is trusted before it is read again
+constexpr double CONTENT_REFRESH_SECONDS{ 0.25 };
+
+std::string ToLowerAscii( std::string sText )
+{
+	std::ranges::transform(
+		sText, sText.begin(), []( unsigned char c ) { return static_cast<char>( std::tolower( c ) ); } );
+	return sText;
+}
+} // namespace
 
 namespace Scion::Editor
 {
@@ -43,6 +58,10 @@ ContentDisplay::ContentDisplay()
 	, m_WindowMinY{ 0.f }
 	, m_WindowMaxX{ 0.f }
 	, m_WindowMaxY{ 0.f }
+	, m_Entries{}
+	, m_ListedDir{}
+	, m_LastRefreshTime{ 0.0 }
+	, m_bRefreshEntries{ true }
 {
 	ADD_EVENT_HANDLER( FileEvent, &ContentDisplay::HandleFileEvent, *this );
 	m_pFileDispatcher->AddHandler<FileEvent, &ContentDisplay::HandleFileEvent>( *this );
@@ -64,6 +83,9 @@ void ContentDisplay::OnProjectChanged()
 	m_eFileAction = Events::EFileAction::NoAction;
 	m_eCreateAction = Events::EContentCreateAction::NoAction;
 	m_bItemCut = false;
+	m_Entries.clear();
+	m_ListedDir.clear();
+	m_bRefreshEntries = true;
 }
 
 void ContentDisplay::Update()
@@ -117,9 +139,18 @@ void ContentDisplay::Draw()
 
 	DrawToolbar();
 
-	auto size = static_cast<int>( std::distance( fs::directory_iterator( m_CurrentDir ), fs::directory_iterator{} ) );
+	// Draw from a list that was read earlier. Another program saving a file creates, locks and renames temp files,
+	// so reading the folder while drawing can fail or find a file that is gone a moment later.
+	const double now{ ImGui::GetTime() };
+	if ( m_bRefreshEntries || m_ListedDir != m_CurrentDir || now - m_LastRefreshTime >= CONTENT_REFRESH_SECONDS )
+	{
+		RefreshEntries();
+		m_LastRefreshTime = now;
+	}
+
+	const auto size = static_cast<int>( m_Entries.size() );
 	int numRows = size / numCols < 1 ? 1 : ( size / numCols ) + 1;
-	auto itr = fs::directory_iterator( m_CurrentDir );
+	size_t entryIndex{ 0 };
 
 	if ( ImGui::BeginTable( "Content", numCols, IMGUI_NORMAL_TABLE_FLAGS ) )
 	{
@@ -131,13 +162,12 @@ void ContentDisplay::Draw()
 			ImGui::TableNextRow();
 			for ( int j = 0; j < numCols; j++ )
 			{
-				if ( itr == fs::directory_iterator{} )
+				if ( entryIndex >= m_Entries.size() )
 					break;
 
-				const auto& path = itr->path();
-
-				auto relativePath = fs::relative( path, m_CurrentDir );
-				auto filenameStr = relativePath.filename().string();
+				const auto& entry = m_Entries[ entryIndex ];
+				const auto& path = entry.path;
+				const auto& filenameStr = entry.sFilename;
 
 				ImGui::TableSetColumnIndex( j );
 				ImGui::PushID( j + j + i );
@@ -149,15 +179,18 @@ void ContentDisplay::Draw()
 											ImGui::GetColorU32( ImVec4{ 0.f, 0.9f, 0.f, 0.3f } ) );
 				}
 
-				const auto* icon = GetIconTexture( path.string() );
+				const auto* icon = GetIconTexture( entry.eType );
+				if ( !icon )
+					icon = GetIconTexture( EFileType::TXT );
+
+				const ImTextureID iconId{ icon ? (ImTextureID)(intptr_t)icon->GetID() : (ImTextureID)0 };
 				static bool bItemPop{ false };
 
 				std::string contentBtn = "##content_" + std::to_string( id );
-				if ( itr->is_directory() )
+				if ( entry.bIsDirectory )
 				{
 					// Change to the next Directory
-					ImGui::ImageButton(
-						contentBtn.c_str(), (ImTextureID)(intptr_t)icon->GetID(), ImVec2{ 80.f, 80.f } );
+					ImGui::ImageButton( contentBtn.c_str(), iconId, ImVec2{ 80.f, 80.f } );
 					if ( ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked( 0 ) )
 					{
 						m_CurrentDir /= path.filename();
@@ -175,8 +208,7 @@ void ContentDisplay::Draw()
 				else
 				{
 					ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, { 0.0f, 0.0f } );
-					ImGui::ImageButton(
-						contentBtn.c_str(), (ImTextureID)(intptr_t)icon->GetID(), ImVec2{ 80.f, 80.f } );
+					ImGui::ImageButton( contentBtn.c_str(), iconId, ImVec2{ 80.f, 80.f } );
 					ImGui::PopStyleVar( 1 );
 
 					if ( ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked( 0 ) )
@@ -251,7 +283,7 @@ void ContentDisplay::Draw()
 				}
 
 				ImGui::PopID();
-				++itr;
+				++entryIndex;
 			}
 		}
 
@@ -322,6 +354,70 @@ void ContentDisplay::Draw()
 	HandlePopups();
 
 	ImGui::End();
+}
+
+void ContentDisplay::RefreshEntries()
+{
+	m_bRefreshEntries = false;
+
+	std::vector<ContentEntry> entries;
+	bool bListed{ true };
+
+	try
+	{
+		std::error_code ec{};
+		fs::directory_iterator itr{ m_CurrentDir, fs::directory_options::skip_permission_denied, ec };
+		const fs::directory_iterator end{};
+
+		while ( !ec && itr != end )
+		{
+			// Only the error code overloads are used. A temp file that is gone or locked is left out of the list.
+			std::error_code entryEc{};
+			const bool bIsDirectory{ itr->is_directory( entryEc ) };
+			if ( !entryEc )
+			{
+				ContentEntry entry;
+				entry.path = itr->path();
+				entry.sFilename = entry.path.filename().string();
+				entry.sSortKey = ToLowerAscii( entry.sFilename );
+				entry.bIsDirectory = bIsDirectory;
+				entry.eType = GetFileType( entry.path, bIsDirectory );
+				entries.push_back( std::move( entry ) );
+			}
+
+			itr.increment( ec );
+		}
+
+		bListed = !ec;
+	}
+	catch ( const std::exception& )
+	{
+		bListed = false;
+	}
+
+	if ( !bListed )
+	{
+		// Keep the last list while the same folder is shown, the next refresh tries again.
+		// The items of another folder would be wrong to show.
+		if ( m_ListedDir != m_CurrentDir )
+		{
+			m_Entries.clear();
+			m_ListedDir = m_CurrentDir;
+		}
+
+		return;
+	}
+
+	// The same order every time, and the same as the file explorer. Items keep their place between refreshes.
+	std::ranges::sort( entries, []( const ContentEntry& a, const ContentEntry& b ) {
+		if ( a.sSortKey != b.sSortKey )
+			return a.sSortKey < b.sSortKey;
+
+		return a.sFilename < b.sFilename;
+	} );
+
+	m_Entries = std::move( entries );
+	m_ListedDir = m_CurrentDir;
 }
 
 void ContentDisplay::DrawToolbar()
@@ -470,75 +566,86 @@ void ContentDisplay::HandleFileEvent( const Scion::Editor::Events::FileEvent& fi
 	if ( !pProjectInfo )
 		return;
 
-	switch ( fileEvent.eAction )
+	// Whatever the action does to the folder, read it again
+	m_bRefreshEntries = true;
+
+	try
 	{
-	case EFileAction::Delete: {
-		fs::path path{ fileEvent.sFilepath };
-		if ( IsDefaultProjectPathOrFile( path, *pProjectInfo ) )
+		switch ( fileEvent.eAction )
 		{
-			SCION_ERROR( "Failed to delete [{}] - This is a reserved default project folder or file.", path.string() );
-			return;
-		}
-
-		if ( fs::is_directory( path ) )
-		{
-			std::unordered_set<std::string> setFilesToCheck;
-			// Collect all regular file paths inside the directory before deleting it
-			for ( const auto& entry : fs::recursive_directory_iterator( path ) )
+		case EFileAction::Delete: {
+			fs::path path{ fileEvent.sFilepath };
+			if ( IsDefaultProjectPathOrFile( path, *pProjectInfo ) )
 			{
-				if ( entry.is_regular_file() )
-				{
-					setFilesToCheck.insert( entry.path().string() );
-				}
+				SCION_ERROR( "Failed to delete [{}] - This is a reserved default project folder or file.",
+							 path.string() );
+				return;
 			}
 
-			// Recursively delete the directory and its contents
-			fs::remove_all( path );
+			if ( fs::is_directory( path ) )
+			{
+				std::unordered_set<std::string> setFilesToCheck;
+				// Collect all regular file paths inside the directory before deleting it
+				for ( const auto& entry : fs::recursive_directory_iterator( path ) )
+				{
+					if ( entry.is_regular_file() )
+					{
+						setFilesToCheck.insert( entry.path().string() );
+					}
+				}
 
-			// Remove each file from the asset manager
-			for ( const auto& sFilepath : setFilesToCheck )
-			{
-				if ( !ASSET_MANAGER().DeleteAssetFromPath( sFilepath ) )
+				// Recursively delete the directory and its contents
+				fs::remove_all( path );
+
+				// Remove each file from the asset manager
+				for ( const auto& sFilepath : setFilesToCheck )
 				{
-					SCION_ERROR( "Failed to remove asset from asset manager. [{}]", sFilepath );
+					if ( !ASSET_MANAGER().DeleteAssetFromPath( sFilepath ) )
+					{
+						SCION_ERROR( "Failed to remove asset from asset manager. [{}]", sFilepath );
+					}
 				}
 			}
-		}
-		else if ( fs::is_regular_file( path ) )
-		{
-			// Remove the file from disk
-			if ( fs::remove( path ) )
+			else if ( fs::is_regular_file( path ) )
 			{
-				// Remove the file from the asset manager
-				if ( !ASSET_MANAGER().DeleteAssetFromPath( path.string() ) )
+				// Remove the file from disk
+				if ( fs::remove( path ) )
 				{
-					SCION_ERROR( "Failed to remove asset from asset manager. [{}]", path.string() );
+					// Remove the file from the asset manager
+					if ( !ASSET_MANAGER().DeleteAssetFromPath( path.string() ) )
+					{
+						SCION_ERROR( "Failed to remove asset from asset manager. [{}]", path.string() );
+					}
 				}
 			}
-		}
-		break;
-	}
-	case EFileAction::Paste: {
-		if ( fs::is_directory( m_CurrentDir ) )
-		{
-			MoveFolderOrFile( m_sFilepathToAction, m_CurrentDir );
-			m_bItemCut = false;
-			m_sFilepathToAction.clear();
-		}
-		break;
-	}
-	case EFileAction::FileDropped: {
-		// No mouse events are sent during an OS level drag on some platforms, so hover is stale there
-		const bool bOverWindow{ fileEvent.bHasDropPosition ? IsDropInsideWindow( fileEvent.dropX, fileEvent.dropY )
-														   : m_bWindowHovered };
-		if ( !bOverWindow || fileEvent.sFilepath.empty() )
 			break;
+		}
+		case EFileAction::Paste: {
+			if ( fs::is_directory( m_CurrentDir ) )
+			{
+				MoveFolderOrFile( m_sFilepathToAction, m_CurrentDir );
+				m_bItemCut = false;
+				m_sFilepathToAction.clear();
+			}
+			break;
+		}
+		case EFileAction::FileDropped: {
+			// No mouse events are sent during an OS level drag on some platforms, so hover is stale there
+			const bool bOverWindow{ fileEvent.bHasDropPosition ? IsDropInsideWindow( fileEvent.dropX, fileEvent.dropY )
+															   : m_bWindowHovered };
+			if ( !bOverWindow || fileEvent.sFilepath.empty() )
+				break;
 
-		CopyDroppedFile( fileEvent.sFilepath, m_CurrentDir );
+			CopyDroppedFile( fileEvent.sFilepath, m_CurrentDir );
 
-		SCION_LOG( "Dropped file: {}", fileEvent.sFilepath );
-		break;
+			SCION_LOG( "Dropped file: {}", fileEvent.sFilepath );
+			break;
+		}
+		}
 	}
+	catch ( const fs::filesystem_error& error )
+	{
+		SCION_ERROR( "File action failed - {}", error.what() );
 	}
 }
 
@@ -551,6 +658,8 @@ void ContentDisplay::HandleCreateEvent( const Scion::Editor::Events::ContentCrea
 {
 	if ( createEvent.eAction == EContentCreateAction::NoAction )
 		return;
+
+	m_bRefreshEntries = true;
 
 	switch ( createEvent.eAction )
 	{

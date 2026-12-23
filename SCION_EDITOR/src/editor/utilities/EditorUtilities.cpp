@@ -34,10 +34,21 @@ EFileType GetFileType( const std::string& sPath )
 {
 	fs::path path{ sPath };
 
-	if ( !fs::exists( path ) )
+	// The file can be gone or locked while it is looked at, so this never throws
+	std::error_code ec{};
+	if ( !fs::exists( path, ec ) || ec )
 		return EFileType::INVALID_TYPE;
 
-	if ( fs::is_directory( path ) )
+	const bool bIsDirectory{ fs::is_directory( path, ec ) };
+	if ( ec )
+		return EFileType::INVALID_TYPE;
+
+	return GetFileType( path, bIsDirectory );
+}
+
+EFileType GetFileType( const std::filesystem::path& path, bool bIsDirectory )
+{
+	if ( bIsDirectory )
 		return EFileType::FOLDER;
 
 	std::string sExt = path.extension().string();
@@ -69,8 +80,13 @@ std::vector<std::string> SplitStr( const std::string& str, char delimiter )
 
 Scion::Rendering::Texture* GetIconTexture( const std::string& sPath )
 {
+	return GetIconTexture( GetFileType( sPath ) );
+}
+
+Scion::Rendering::Texture* GetIconTexture( EFileType eType )
+{
 	auto& assetManager = ASSET_MANAGER();
-	switch ( GetFileType( sPath ) )
+	switch ( eType )
 	{
 	case EFileType::SOUND: return assetManager.GetTexture( "S2D_music_icon" );
 	case EFileType::IMAGE: return assetManager.GetTexture( "S2D_image_icon" );
@@ -90,7 +106,7 @@ bool IsReservedPathOrFile( const std::filesystem::path& path )
 
 bool IsDefaultProjectPathOrFile( const std::filesystem::path& path, const Scion::Core::ProjectInfo& projectInfo )
 {
-	if ( fs::is_directory(path) )
+	if ( fs::is_directory( path ) )
 	{
 		bool bIsProjectPath = std::ranges::any_of( projectInfo.GetProjectPaths(),
 												   [ & ]( const auto& pair ) { return pair.second == path; } );
@@ -99,7 +115,7 @@ bool IsDefaultProjectPathOrFile( const std::filesystem::path& path, const Scion:
 			return true;
 	}
 
-	if ( fs::is_regular_file(path) )
+	if ( fs::is_regular_file( path ) )
 	{
 		auto optMainLuaScript = projectInfo.GetMainLuaScriptPath();
 		if ( optMainLuaScript && *optMainLuaScript == path )

@@ -20,6 +20,11 @@ namespace fs = std::filesystem;
 using namespace Scion::Core;
 using namespace Scion::Filesystem;
 
+namespace
+{
+constexpr std::chrono::milliseconds RESCAN_DELAY{ 150 };
+}
+
 namespace Scion::Editor
 {
 
@@ -30,6 +35,8 @@ ScriptDisplay::ScriptDisplay()
 	, m_bListScripts{ false }
 	, m_pDirWatcher{ nullptr }
 	, m_bFilesChanged{ false }
+	, m_RescanTime{}
+	, m_bRescanPending{ false }
 {
 	SetupProject();
 }
@@ -53,6 +60,7 @@ void ScriptDisplay::OnProjectClosing()
 	m_bScriptsChanged = false;
 	m_bListScripts = false;
 	m_bFilesChanged.store( false );
+	m_bRescanPending = false;
 }
 
 void ScriptDisplay::OnProjectChanged()
@@ -69,6 +77,7 @@ void ScriptDisplay::SetupProject()
 	m_Selected = -1;
 	m_bScriptsChanged = false;
 	m_bFilesChanged.store( false );
+	m_bRescanPending = false;
 
 	auto& pProjectInfo = MAIN_REGISTRY().GetContext<ProjectInfoPtr>();
 	auto optScriptsPath = pProjectInfo->TryGetFolderPath( EProjectFolderType::Scripts );
@@ -217,29 +226,32 @@ void ScriptDisplay::Update()
 	if ( m_sScriptsDirectory.empty() )
 		return;
 
+	// Every change pushes the scan back a little, so a save is read once, after its temp files are gone
 	if ( m_bFilesChanged.exchange( false, std::memory_order_acquire ) )
 	{
+		m_RescanTime = std::chrono::steady_clock::now() + RESCAN_DELAY;
+		m_bRescanPending = true;
+	}
+
+	if ( m_bRescanPending && std::chrono::steady_clock::now() >= m_RescanTime )
+	{
+		m_bRescanPending = false;
 		m_bListScripts = true;
 	}
 
 	if ( m_bListScripts )
 	{
-		m_Scripts.clear();
-		for ( const auto& dirEntry : fs::recursive_directory_iterator( fs::path{ m_sScriptsDirectory } ) )
+		std::vector<std::string> scripts;
+		if ( !FindScripts( scripts ) )
 		{
-			if ( fs::is_directory( dirEntry ) || dirEntry.path().extension() != ".lua" ||
-				 dirEntry.path().filename().string() == "main.lua" ||
-				 dirEntry.path().filename().string() == "script_list.lua" )
-			{
-				continue;
-			}
-
-			auto foundScript = GET_SUBSTRING( dirEntry.path().relative_path().string(), "scripts" );
-			if ( !foundScript.empty() )
-			{
-				m_Scripts.push_back( std::string{ foundScript } );
-			}
+			// The folder could not be read right now, keep what is listed and try again shortly
+			m_RescanTime = std::chrono::steady_clock::now() + RESCAN_DELAY;
+			m_bRescanPending = true;
+			m_bListScripts = false;
+			return;
 		}
+
+		m_Scripts = std::move( scripts );
 
 		std::unordered_set<std::string> lookupSet( m_Scripts.begin(), m_Scripts.end() );
 
@@ -345,6 +357,46 @@ void ScriptDisplay::WriteScriptListToFile()
 
 	pSerializer->EndTable().FinishStream();
 	m_bScriptsChanged = false;
+}
+
+bool ScriptDisplay::FindScripts( std::vector<std::string>& scripts ) const
+{
+	try
+	{
+		// Only the error code overloads are used. A temp file that is gone or locked is skipped, not fatal.
+		std::error_code ec{};
+		fs::recursive_directory_iterator itr{
+			fs::path{ m_sScriptsDirectory }, fs::directory_options::skip_permission_denied, ec };
+		const fs::recursive_directory_iterator end{};
+
+		while ( !ec && itr != end )
+		{
+			std::error_code entryEc{};
+			const bool bIsDirectory{ itr->is_directory( entryEc ) };
+			const auto& path = itr->path();
+
+			if ( !entryEc && !bIsDirectory && path.extension() == ".lua" )
+			{
+				const std::string sFilename{ path.filename().string() };
+				if ( sFilename != "main.lua" && sFilename != "script_list.lua" )
+				{
+					auto foundScript = GET_SUBSTRING( path.relative_path().string(), "scripts" );
+					if ( !foundScript.empty() )
+					{
+						scripts.push_back( std::string{ foundScript } );
+					}
+				}
+			}
+
+			itr.increment( ec );
+		}
+
+		return !ec;
+	}
+	catch ( const std::exception& )
+	{
+		return false;
+	}
 }
 
 void ScriptDisplay::OnFileChanged( const std::filesystem::path& path, bool bModified )

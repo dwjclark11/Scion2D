@@ -1,6 +1,11 @@
 #pragma once
 #include "IDisplay.h"
 
+namespace Scion::Editor
+{
+enum class EFileType;
+}
+
 namespace Scion::Editor::Events
 {
 enum class EFileAction;
@@ -28,6 +33,16 @@ class ContentDisplay : public IDisplay
 	virtual void OnProjectChanged() override;
 
   private:
+	// What the browser knows about one item of the folder. It is read once per refresh, never while drawing.
+	struct ContentEntry
+	{
+		std::filesystem::path path;
+		std::string sFilename;
+		std::string sSortKey;
+		Scion::Editor::EFileType eType;
+		bool bIsDirectory;
+	};
+
 	virtual void DrawToolbar() override;
 
 	void CopyDroppedFile( const std::string& sFileToCopy, const std::filesystem::path& droppedPath );
@@ -36,6 +51,8 @@ class ContentDisplay : public IDisplay
 	void HandleCreateEvent( const Scion::Editor::Events::ContentCreateEvent& createEvent );
 	void HandlePopups();
 	bool IsDropInsideWindow( float x, float y ) const;
+
+	void RefreshEntries();
 
 	void OpenDeletePopup();
 	void OpenCreateFolderPopup();
@@ -63,5 +80,11 @@ class ContentDisplay : public IDisplay
 	float m_WindowMinY;
 	float m_WindowMaxX;
 	float m_WindowMaxY;
+
+	// The list that is drawn. Listing the live folder every frame can throw while another program is saving files.
+	std::vector<ContentEntry> m_Entries;
+	std::filesystem::path m_ListedDir;
+	double m_LastRefreshTime;
+	bool m_bRefreshEntries;
 };
 } // namespace Scion::Editor

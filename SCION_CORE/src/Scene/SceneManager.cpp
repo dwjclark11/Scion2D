@@ -3,8 +3,11 @@
 
 #include "ScionUtilities/ScionUtilities.h"
 #include "Core/ECS/Components/AllComponents.h"
+#include "Core/ECS/Entity.h"
 #include "Core/ECS/Registry.h"
 #include "Core/Loaders/TilemapLoader.h"
+#include "Physics/Box2DWrappers.h"
+#include "Rendering/Core/Camera2D.h"
 
 #include <filesystem>
 
@@ -12,6 +15,62 @@ using namespace Scion::Core::ECS;
 
 namespace Scion::Core
 {
+
+namespace
+{
+// Same body setup as RuntimeApp::LoadPhysics, for a scene loaded at runtime
+void InitScenePhysics( Registry& registry )
+{
+	auto* pPhysicsWorld = registry.TryGetContext<Scion::Physics::PhysicsWorld>();
+	auto* pCamera = registry.TryGetContext<std::unique_ptr<Scion::Rendering::Camera2D>>();
+	if ( !pPhysicsWorld || !pCamera )
+	{
+		return;
+	}
+
+	for ( auto entity : registry.GetRegistry().view<PhysicsComponent>() )
+	{
+		Entity ent{ &registry, entity };
+
+		const bool bBoxCollider{ ent.HasComponent<BoxColliderComponent>() };
+		if ( !bBoxCollider && !ent.HasComponent<CircleColliderComponent>() )
+		{
+			SCION_ERROR( "Entity must have a box or circle collider component to initialize physics on it." );
+			continue;
+		}
+
+		auto& physics = ent.GetComponent<PhysicsComponent>();
+		auto& physicsAttributes = physics.GetChangableAttributes();
+
+		if ( bBoxCollider )
+		{
+			const auto& boxCollider = ent.GetComponent<BoxColliderComponent>();
+			physicsAttributes.boxSize = glm::vec2{ boxCollider.width, boxCollider.height };
+			physicsAttributes.offset = boxCollider.offset;
+		}
+		else
+		{
+			const auto& circleCollider = ent.GetComponent<CircleColliderComponent>();
+			physicsAttributes.radius = circleCollider.radius;
+			physicsAttributes.offset = circleCollider.offset;
+		}
+
+		const auto& transform = ent.GetComponent<TransformComponent>();
+		physicsAttributes.position = transform.position;
+		physicsAttributes.scale = transform.scale;
+		physicsAttributes.objectData.entityID = static_cast<std::int32_t>( entity );
+
+		physics.Init( *pPhysicsWorld, ( *pCamera )->GetWidth(), ( *pCamera )->GetHeight() );
+
+		if ( physics.UseFilters() )
+		{
+			physics.SetFilterCategory();
+			physics.SetFilterMask();
+			physics.SetGroupIndex();
+		}
+	}
+}
+} // namespace
 
 SceneManager::SceneManager()
 	: m_mapScenes{}
@@ -156,6 +215,7 @@ void SceneManager::CreateLuaBind( sol::state& lua, ECS::Registry& registry )
 
 			tl.LoadTilemapStm( registry, sTilemapPath );
 			tl.LoadGameObjectsSgo( registry, sObjectPath );
+			InitScenePhysics( registry );
 
 			return true;
 		},

@@ -314,9 +314,10 @@ void Entity::CreateLuaEntityBind( sol::state& lua, Registry& registry )
 		},
 		"removeComponent",
 		[]( Entity& entity, const sol::table& comp ) {
-			const auto component = InvokeMetaFunction( GetIdType( comp ), "remove_component"_hs, entity );
+			const auto removed = InvokeMetaFunction( GetIdType( comp ), "remove_component"_hs, entity );
 
-			return component ? component.cast<sol::reference>() : sol::lua_nil_t{};
+			// entt returns how many were removed, not a Lua object
+			return removed && removed.cast<std::size_t>() > 0;
 		},
 		"name",
 		&Entity::GetName,
