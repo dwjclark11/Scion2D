@@ -24,6 +24,7 @@
 #include "Core/Resources/AssetManager.h"
 
 #include "editor/utilities/EditorFramebuffers.h"
+#include "editor/events/EditorEventTypes.h"
 #include "editor/utilities/EditorUtilities.h"
 #include "editor/utilities/imgui/ImGuiUtils.h"
 #include "editor/utilities/fonts/IconsFontAwesome5.h"
@@ -62,8 +63,19 @@ void SceneDisplay::LoadScene()
 	pCurrentScene->CopySceneToRuntime();
 	auto& runtimeRegistry = pCurrentScene->GetRuntimeRegistry();
 
+	// The game sees the window size, the same as the packaged game. The canvas is only the size of the map.
+	const int viewportWidth{ CORE_GLOBALS().WindowWidth() };
+	const int viewportHeight{ CORE_GLOBALS().WindowHeight() };
+
 	const auto& canvas = pCurrentScene->GetCanvas();
-	auto& pCamera = runtimeRegistry.AddToContext( std::make_unique<Camera2D>( canvas.width, canvas.height ) );
+	auto& pCamera = runtimeRegistry.AddToContext( std::make_unique<Camera2D>( viewportWidth, viewportHeight ) );
+
+	// The UI camera is built once at startup, so it follows the logical size here
+	if ( auto* pUICamera = MAIN_REGISTRY().GetRenderUISystem().GetCamera() )
+	{
+		pUICamera->Resize( viewportWidth, viewportHeight );
+		pUICamera->Update();
+	}
 
 	auto& pPhysicsWorld = runtimeRegistry.AddToContext(
 		std::make_unique<Scion::Physics::World>( jade::b2d::Vec2{ 0.f, CORE_GLOBALS().GetGravity() } ) );
@@ -141,7 +153,7 @@ void SceneDisplay::LoadScene()
 		physicsAttributes.scale = transform.scale;
 		physicsAttributes.objectData.entityID = static_cast<std::int32_t>( entity );
 
-		physics.Init( pPhysicsWorld, pCamera->GetWidth(), pCamera->GetHeight() );
+		physics.Init( pPhysicsWorld, viewportWidth, viewportHeight );
 
 		/*
 		 * Set Filters/Masks/Group Index
@@ -240,6 +252,8 @@ void SceneDisplay::RenderScene() const
 	auto& renderUISystem = mainRegistry.GetRenderUISystem();
 	auto& renderShapeSystem = mainRegistry.GetRenderShapeSystem();
 
+	SyncFramebufferSize();
+
 	const auto& fb = editorFramebuffers->mapFramebuffers[ FramebufferType::SCENE ];
 
 	fb->Bind();
@@ -268,7 +282,41 @@ void SceneDisplay::RenderScene() const
 	}
 
 	fb->Unbind();
+}
+
+void SceneDisplay::SyncFramebufferSize() const
+{
+	auto& editorFramebuffers = MAIN_REGISTRY().GetContext<std::unique_ptr<EditorFramebuffers>>();
+	const auto& fb = editorFramebuffers->mapFramebuffers[ FramebufferType::SCENE ];
+
+	const int width{ CORE_GLOBALS().WindowWidth() };
+	const int height{ CORE_GLOBALS().WindowHeight() };
+
+	if ( fb->Width() != width || fb->Height() != height )
+	{
+		fb->Resize( width, height );
+	}
+
+	// Applied here, before anything is drawn, so a frame is never drawn into a texture of the old size
 	fb->CheckResize();
+}
+
+void SceneDisplay::HandleViewportSizeChanged( Scion::Editor::Events::ViewportSizeChangedEvent& sizeEvent )
+{
+	if ( auto* pUICamera = MAIN_REGISTRY().GetRenderUISystem().GetCamera() )
+	{
+		pUICamera->Resize( sizeEvent.width, sizeEvent.height );
+		pUICamera->Update();
+	}
+
+	// Physics bodies are placed relative to the window size when they are created. A running scene would
+	// jump if the size changed under it, so it is stopped and the next Play uses the new size.
+	if ( m_bSceneLoaded && SCENE_MANAGER().GetCurrentSceneObject() )
+	{
+		SCION_LOG(
+			"Viewport size changed to {}x{}. The running scene was stopped.", sizeEvent.width, sizeEvent.height );
+		UnloadScene();
+	}
 }
 
 void SceneDisplay::HandleKeyEvent( const Scion::Core::Events::KeyEvent keyEvent )
@@ -348,6 +396,10 @@ void SceneDisplay::DrawToolbar()
 	if ( ImGui::IsItemHovered( ImGuiHoveredFlags_DelayNormal ) )
 		ImGui::SetTooltip( "Stop Scene" );
 
+	ImGui::TextDisabled( "%dx%d", CORE_GLOBALS().WindowWidth(), CORE_GLOBALS().WindowHeight() );
+	if ( ImGui::IsItemHovered( ImGuiHoveredFlags_DelayNormal ) )
+		ImGui::SetTooltip( "Game viewport size. Change it in Project Settings, Graphics, Resolution." );
+
 	ImGui::Separator();
 	ImGui::PopStyleVar( 1 );
 }
@@ -358,6 +410,8 @@ SceneDisplay::SceneDisplay()
 	, m_bSceneLoaded{ false }
 {
 	ADD_EVENT_HANDLER( Scion::Core::Events::KeyEvent, &SceneDisplay::HandleKeyEvent, *this );
+	ADD_EVENT_HANDLER(
+		Scion::Editor::Events::ViewportSizeChangedEvent, &SceneDisplay::HandleViewportSizeChanged, *this );
 }
 
 void SceneDisplay::Draw()

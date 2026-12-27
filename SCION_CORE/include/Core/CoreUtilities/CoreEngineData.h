@@ -1,5 +1,5 @@
 #pragma once
-
+#include "Core/CoreUtilities/ScreenPresets.h"
 #define CORE_GLOBALS() Scion::Core::CoreEngineData::GetInstance()
 
 namespace Scion::Core
@@ -21,6 +21,7 @@ class CoreEngineData
   public:
 	static CoreEngineData& GetInstance();
 	void UpdateDeltaTime();
+
 	void SetWindowWidth( int windowWidth );
 	void SetWindowHeight( int windowHeight );
 
@@ -33,6 +34,11 @@ class CoreEngineData
 	inline double GetDeltaTime() const { return m_DeltaTime; }
 	inline int WindowWidth() const { return m_WindowWidth; }
 	inline int WindowHeight() const { return m_WindowHeight; }
+
+	inline EWindowMode GetWindowMode() const { return m_eWindowMode; }
+	void SetWindowMode( EWindowMode eMode );
+	inline bool IsWindowResizable() const { return m_bWindowResizable; }
+	void SetWindowResizable( bool bResizable );
 
 	inline void EnableColliderRender() { m_bRenderColliders = true; }
 	inline void DisableColliderRender() { m_bRenderColliders = false; }
@@ -93,6 +99,8 @@ class CoreEngineData
 	std::chrono::steady_clock::time_point m_LastUpdate;
 	int m_WindowWidth;
 	int m_WindowHeight;
+	EWindowMode m_eWindowMode;
+	bool m_bWindowResizable;
 	int32_t m_VelocityIterations;
 	int32_t m_PositionIterations;
 

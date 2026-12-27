@@ -2,6 +2,7 @@
 #include "Core/CoreUtilities/CoreEngineData.h"
 #include "Core/CoreUtilities/ProjectInfo.h"
 #include "Core/ECS/MainRegistry.h"
+#include "Core/Events/EventDispatcher.h"
 #include "Physics/PhysicsUtilities.h"
 #include "ScionFilesystem/Dialogs/FileDialog.h"
 #include "Rendering/Essentials/Texture.h"
@@ -9,6 +10,7 @@
 
 #include "editor/utilities/imgui/ImGuiUtils.h"
 #include "editor/utilities/EditorState.h"
+#include "editor/events/EditorEventTypes.h"
 #include "editor/utilities/fonts/IconsFontAwesome5.h"
 #include "editor/scene/SceneManager.h"
 #include "editor/scene/SceneObject.h"
@@ -374,30 +376,136 @@ ProjectSettingsDisplay::SettingCategory ProjectSettingsDisplay::CreatePhysicsSet
 	};
 }
 
+void ProjectSettingsDisplay::DrawResolutionSettings( Scion::Core::CoreEngineData& coreGlobals )
+{
+	using namespace Scion::Core;
+
+	const int currentWidth{ coreGlobals.WindowWidth() };
+	const int currentHeight{ coreGlobals.WindowHeight() };
+
+	ImGui::SeparatorText( "Window Size" );
+
+	// The scene view follows the window size, so a change is announced to it
+	auto applySize = [ & ]( int newWidth, int newHeight ) {
+		coreGlobals.SetWindowWidth( newWidth );
+		coreGlobals.SetWindowHeight( newHeight );
+
+		if ( coreGlobals.WindowWidth() != currentWidth || coreGlobals.WindowHeight() != currentHeight )
+		{
+			EVENT_DISPATCHER().EmitEvent( Scion::Editor::Events::ViewportSizeChangedEvent{
+				.width = coreGlobals.WindowWidth(), .height = coreGlobals.WindowHeight() } );
+		}
+	};
+
+	std::string sPreview{ FormatScreenSize( currentWidth, currentHeight ) };
+	if ( const auto match = FindScreenPreset( currentWidth, currentHeight ) )
+	{
+		sPreview += std::string{ " (" } + GetAspectRatioLabel( match->eRatio ) + ")";
+	}
+	else
+	{
+		sPreview += " (Custom)";
+	}
+
+	ImGui::InlineLabel( "Preset" );
+	ImGui::ItemToolTip( "Fills in the width and height. A size that is not in the list is custom." );
+	if ( ImGui::BeginCombo( "##windowpreset", sPreview.c_str() ) )
+	{
+		for ( const EAspectRatio eRatio : ASPECT_RATIOS )
+		{
+			ImGui::SeparatorText( GetAspectRatioLabel( eRatio ) );
+			for ( const ScreenSize& size : GetScreenPresets( eRatio ) )
+			{
+				const bool bSelected{ size.width == currentWidth && size.height == currentHeight };
+				const std::string sLabel{ FormatScreenSize( size ) };
+				if ( ImGui::Selectable( sLabel.c_str(), bSelected ) )
+				{
+					applySize( size.width, size.height );
+				}
+
+				if ( bSelected )
+				{
+					ImGui::SetItemDefaultFocus();
+				}
+			}
+		}
+		ImGui::EndCombo();
+	}
+
+	// The value is applied when the field is left, so a half typed number is never used
+	int width{ currentWidth };
+	int height{ currentHeight };
+
+	ImGui::InlineLabel( "Width" );
+	ImGui::ItemToolTip( "Sizes are limited to 64 through 16384." );
+	ImGui::InputInt( "##windowwidth", &width, 0, 0 );
+	if ( ImGui::IsItemDeactivatedAfterEdit() )
+	{
+		applySize( width, currentHeight );
+	}
+
+	ImGui::InlineLabel( "Height" );
+	ImGui::ItemToolTip( "Sizes are limited to 64 through 16384." );
+	ImGui::InputInt( "##windowheight", &height, 0, 0 );
+	if ( ImGui::IsItemDeactivatedAfterEdit() )
+	{
+		applySize( currentWidth, height );
+	}
+
+	ImGui::SeparatorText( "Window Mode" );
+
+	struct ModeEntry
+	{
+		EWindowMode eMode;
+		const char* pLabel;
+	};
+
+	static constexpr ModeEntry MODES[]{ { EWindowMode::Windowed, "Windowed" },
+										{ EWindowMode::Borderless, "Borderless" },
+										{ EWindowMode::Fullscreen, "Fullscreen" } };
+
+	const EWindowMode eCurrentMode{ coreGlobals.GetWindowMode() };
+	const char* pCurrentLabel{ "Windowed" };
+	for ( const ModeEntry& entry : MODES )
+	{
+		if ( entry.eMode == eCurrentMode )
+		{
+			pCurrentLabel = entry.pLabel;
+		}
+	}
+
+	ImGui::InlineLabel( "Mode" );
+	ImGui::ItemToolTip( "How the packaged game opens its window." );
+	if ( ImGui::BeginCombo( "##windowmode", pCurrentLabel ) )
+	{
+		for ( const ModeEntry& entry : MODES )
+		{
+			if ( ImGui::Selectable( entry.pLabel, entry.eMode == eCurrentMode ) )
+			{
+				coreGlobals.SetWindowMode( entry.eMode );
+			}
+		}
+		ImGui::EndCombo();
+	}
+
+	bool bResizable{ coreGlobals.IsWindowResizable() };
+	ImGui::BeginDisabled( !IsResizableAllowed( eCurrentMode ) );
+	ImGui::InlineLabel( "Resizable" );
+	ImGui::ItemToolTip( "Lets the player drag the window edges. Not available in fullscreen." );
+	if ( ImGui::Checkbox( "##windowresizable", &bResizable ) )
+	{
+		coreGlobals.SetWindowResizable( bResizable );
+	}
+	ImGui::EndDisabled();
+}
+
 ProjectSettingsDisplay::SettingCategory ProjectSettingsDisplay::CreateGraphicsSettings(
 	Scion::Core::CoreEngineData& coreGlobals, Scion::Core::ProjectInfo& projectInfo,
 	Scion::Core::ECS::MainRegistry& mainRegistry )
 {
 	return SettingCategory{ "Graphics",
 							{
-								{ "Resolution",
-								  [&]() {
-									  ImGui::SeparatorText("Graphics Settings");
-
-									  int width{ coreGlobals.WindowWidth() };
-									  int height{ coreGlobals.WindowHeight() };
-
-									  ImGui::InlineLabel("Width");
-									  if (ImGui::InputInt("##windowwidth", &width))
-									  {
-										  coreGlobals.SetWindowWidth(width);
-									  }
-									  ImGui::InlineLabel("Height");
-									  if (ImGui::InputInt("##windowheight", &height))
-									  {
-										  coreGlobals.SetWindowHeight(height);
-									  }
-								  } },
+								{ "Resolution", [&]() { DrawResolutionSettings( coreGlobals ); } },
 							} };
 }
 

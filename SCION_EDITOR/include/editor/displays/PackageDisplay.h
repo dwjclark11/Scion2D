@@ -29,11 +29,6 @@ class PackageGameDisplay : public IDisplay
 	std::string m_sScriptListPath;
 	std::string m_sFileIconPath;
 
-	bool m_bResizable;
-	bool m_bBorderless;
-	bool m_bFullScreen;
-	bool m_bTitlebar;
-
 	bool m_bScriptListExists;
 	bool m_bPackageHasErrors;
 };

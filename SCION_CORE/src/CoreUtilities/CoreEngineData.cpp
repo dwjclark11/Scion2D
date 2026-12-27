@@ -43,6 +43,8 @@ CoreEngineData::CoreEngineData()
 	, m_Gravity{ 9.8f }
 	, m_WindowWidth{ 640 }
 	, m_WindowHeight{ 480 }
+	, m_eWindowMode{ EWindowMode::Windowed }
+	, m_bWindowResizable{ false }
 	, m_VelocityIterations{ 10 }
 	, m_PositionIterations{ 8 }
 	, m_bPhysicsEnabled{ true }
@@ -70,6 +72,11 @@ void CoreEngineData::ResetProjectSettings()
 	m_Gravity = 9.8f;
 	m_VelocityIterations = 10;
 	m_PositionIterations = 8;
+
+	SetWindowWidth( ScreenLimits::DEFAULT_WINDOW_WIDTH );
+	SetWindowHeight( ScreenLimits::DEFAULT_WINDOW_HEIGHT );
+	m_eWindowMode = EWindowMode::Windowed;
+	m_bWindowResizable = false;
 }
 
 void CoreEngineData::UpdateDeltaTime()
@@ -81,14 +88,28 @@ void CoreEngineData::UpdateDeltaTime()
 
 void CoreEngineData::SetWindowWidth( int windowWidth )
 {
-	m_WindowWidth = windowWidth;
+	m_WindowWidth = ClampWindowDimension( windowWidth );
 	m_ScaledWidth = m_WindowWidth / METERS_TO_PIXELS;
 }
 
 void CoreEngineData::SetWindowHeight( int windowHeight )
 {
-	m_WindowHeight = windowHeight;
+	m_WindowHeight = ClampWindowDimension( windowHeight );
 	m_ScaledHeight = m_WindowHeight / METERS_TO_PIXELS;
+}
+
+void CoreEngineData::SetWindowMode( EWindowMode eMode )
+{
+	m_eWindowMode = eMode;
+	if ( !IsResizableAllowed( m_eWindowMode ) )
+	{
+		m_bWindowResizable = false;
+	}
+}
+
+void CoreEngineData::SetWindowResizable( bool bResizable )
+{
+	m_bWindowResizable = bResizable && IsResizableAllowed( m_eWindowMode );
 }
 
 const float CoreEngineData::MetersToPixels() const

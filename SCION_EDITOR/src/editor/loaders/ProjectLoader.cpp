@@ -573,6 +573,37 @@ bool ProjectLoader::LoadProject( const std::string& sFilepath )
 		coreGlobals.SetPositionIterations( physics[ "positionIterations" ].GetInt() );
 	}
 
+	// Projects saved before window settings existed keep the default window
+	coreGlobals.SetWindowWidth( Scion::Core::ScreenLimits::DEFAULT_WINDOW_WIDTH );
+	coreGlobals.SetWindowHeight( Scion::Core::ScreenLimits::DEFAULT_WINDOW_HEIGHT );
+	coreGlobals.SetWindowMode( Scion::Core::EWindowMode::Windowed );
+	coreGlobals.SetWindowResizable( false );
+
+	if ( projectData.HasMember( "graphics" ) && projectData[ "graphics" ].IsObject() )
+	{
+		const rapidjson::Value& graphics = projectData[ "graphics" ];
+
+		if ( graphics.HasMember( "windowWidth" ) && graphics[ "windowWidth" ].IsInt() )
+		{
+			coreGlobals.SetWindowWidth( graphics[ "windowWidth" ].GetInt() );
+		}
+
+		if ( graphics.HasMember( "windowHeight" ) && graphics[ "windowHeight" ].IsInt() )
+		{
+			coreGlobals.SetWindowHeight( graphics[ "windowHeight" ].GetInt() );
+		}
+
+		if ( graphics.HasMember( "windowMode" ) && graphics[ "windowMode" ].IsString() )
+		{
+			coreGlobals.SetWindowMode( Scion::Core::WindowModeFromString( graphics[ "windowMode" ].GetString() ) );
+		}
+
+		if ( graphics.HasMember( "windowResizable" ) && graphics[ "windowResizable" ].IsBool() )
+		{
+			coreGlobals.SetWindowResizable( graphics[ "windowResizable" ].GetBool() );
+		}
+	}
+
 	if ( projectData.HasMember( "audio_config" ) )
 	{
 		auto& audioConfig = pProjectInfo->GetAudioConfig();
@@ -788,6 +819,13 @@ bool ProjectLoader::SaveLoadedProject( const Scion::Core::ProjectInfo& projectIn
 		.AddKeyValuePair( "positionIterations", coreGlobals.GetPositionIterations() )
 		.EndObject(); // Physics
 
+	pSerializer->StartNewObject( "graphics" )
+		.AddKeyValuePair( "windowWidth", coreGlobals.WindowWidth() )
+		.AddKeyValuePair( "windowHeight", coreGlobals.WindowHeight() )
+		.AddKeyValuePair( "windowMode", std::string{ Scion::Core::WindowModeToString( coreGlobals.GetWindowMode() ) } )
+		.AddKeyValuePair( "windowResizable", coreGlobals.IsWindowResizable() )
+		.EndObject(); // Graphics
+
 	const auto& audioConfig = projectInfo.GetAudioConfig();
 
 	pSerializer->StartNewObject( "audio_config" )
@@ -887,7 +925,16 @@ bool ProjectLoader::CreateProjectFile( const std::string& sProjectName, const st
 		.AddKeyValuePair( "gravity", 9.8f )
 		.AddKeyValuePair( "velocityIterations", 8 )
 		.AddKeyValuePair( "positionIterations", 10 )
-		.EndObject();		  // Physics
+		.EndObject(); // Physics
+
+	// New projects start with lighting on. The scene ambient is white, so nothing looks different until it is changed.
+	pSerializer->StartNewObject( "graphics" )
+		.AddKeyValuePair( "windowWidth", Scion::Core::ScreenLimits::DEFAULT_WINDOW_WIDTH )
+		.AddKeyValuePair( "windowHeight", Scion::Core::ScreenLimits::DEFAULT_WINDOW_HEIGHT )
+		.AddKeyValuePair( "windowMode",
+						  std::string{ Scion::Core::WindowModeToString( Scion::Core::EWindowMode::Windowed ) } )
+		.AddKeyValuePair( "windowResizable", false )
+		.EndObject();		  // Graphics
 	pSerializer->EndObject(); // Project Data
 
 	return pSerializer->EndDocument();

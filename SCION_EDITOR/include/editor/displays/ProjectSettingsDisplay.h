@@ -60,6 +60,8 @@ class ProjectSettingsDisplay : public IDisplay
 	SettingCategory CreateLayerSettings( Scion::Core::ProjectInfo& projectInfo );
 	void DrawLayerSettings( Scion::Core::ProjectInfo& projectInfo );
 
+	void DrawResolutionSettings( Scion::Core::CoreEngineData& coreGlobals );
+
   private:
 	SettingCategory m_SettingsCategory;
 	std::string m_sSelectedCategory;
