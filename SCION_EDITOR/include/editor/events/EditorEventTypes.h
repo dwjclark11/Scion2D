@@ -70,6 +70,14 @@ struct ProjectSwitchResultEvent
 	std::string sError{};
 };
 
+
+/* The logical game viewport changed. Sent when the window size in Project Settings changes. */
+struct ViewportSizeChangedEvent
+{
+	int width{ 0 };
+	int height{ 0 };
+};
+
 struct SwitchEntityEvent
 {
 	Scion::Core::ECS::Entity* pEntity{ nullptr };

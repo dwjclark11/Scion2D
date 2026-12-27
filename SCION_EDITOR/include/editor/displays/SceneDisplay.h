@@ -6,6 +6,11 @@ namespace Scion::Core::Events
 struct KeyEvent;
 }
 
+namespace Scion::Editor::Events
+{
+struct ViewportSizeChangedEvent;
+}
+
 namespace Scion::Editor
 {
 class SceneDisplay : public IDisplay
@@ -28,6 +33,10 @@ class SceneDisplay : public IDisplay
 	void RenderScene() const;
 
 	void HandleKeyEvent( const Scion::Core::Events::KeyEvent keyEvent );
+	void HandleViewportSizeChanged( Scion::Editor::Events::ViewportSizeChangedEvent& sizeEvent );
+
+	/* Makes the scene framebuffer match the logical viewport. Must run before the scene is drawn. */
+	void SyncFramebufferSize() const;
 
   private:
 	bool m_bPlayScene;

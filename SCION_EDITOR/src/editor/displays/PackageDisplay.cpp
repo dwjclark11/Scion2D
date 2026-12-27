@@ -28,10 +28,6 @@ PackageGameDisplay::PackageGameDisplay()
 	, m_sDestinationPath{}
 	, m_sScriptListPath{}
 	, m_sFileIconPath{}
-	, m_bResizable{ false }
-	, m_bBorderless{ false }
-	, m_bFullScreen{ false }
-	, m_bTitlebar{ false }
 	, m_bScriptListExists{ false }
 	, m_bPackageHasErrors{ false }
 {
@@ -53,10 +49,6 @@ void PackageGameDisplay::OnProjectChanged()
 	m_sScriptListPath.clear();
 	m_sFileIconPath.clear();
 
-	m_bResizable = false;
-	m_bBorderless = false;
-	m_bFullScreen = false;
-	m_bTitlebar = false;
 	m_bScriptListExists = false;
 	m_bPackageHasErrors = false;
 
@@ -167,53 +159,22 @@ void PackageGameDisplay::Draw()
 
 		ImGui::SeparatorText( "Default Window Parameters" );
 		ImGui::AddSpaces( 2 );
-		ImGui::InlineLabel( "Window Size" );
-		ImGui::PushItemWidth( 128.f );
-		ImGui::InputInt( "##windowWidth", &m_pGameConfig->windowWidth );
-		ImGui::SameLine();
-		ImGui::InputInt( "##windowHeight", &m_pGameConfig->windowHeight );
-		ImGui::PopItemWidth();
-		ImGui::Separator();
-		ImGui::AddSpaces( 2 );
-		ImGui::Text( "Window Flags" );
-		ImGui::Separator();
 
-		ImGui::InlineLabel( "Resizable" );
-		if ( ImGui::Checkbox( "##resizable", &m_bResizable ) )
 		{
-			if ( m_bResizable )
-			{
-				m_bFullScreen = false;
-			}
-		}
+			const auto& coreGlobals = CORE_GLOBALS();
+			const Scion::Core::EWindowMode eMode{ coreGlobals.GetWindowMode() };
 
-		ImGui::InlineLabel( "Fullscreen" );
-		if ( ImGui::Checkbox( "##fullscreen", &m_bFullScreen ) )
-		{
-			if ( m_bFullScreen )
-			{
-				m_bResizable = false;
-				m_bTitlebar = false;
-			}
-		}
+			ImGui::InlineLabel( "Window Size" );
+			ImGui::Text(
+				"%s", Scion::Core::FormatScreenSize( coreGlobals.WindowWidth(), coreGlobals.WindowHeight() ).c_str() );
 
-		ImGui::InlineLabel( "Titlebar" );
-		if ( ImGui::Checkbox( "##titlebar", &m_bTitlebar ) )
-		{
-			if ( m_bTitlebar )
-			{
-				m_bFullScreen = false;
-				m_bBorderless = false;
-			}
-		}
+			ImGui::InlineLabel( "Window Mode" );
+			ImGui::Text( "%s", Scion::Core::WindowModeToString( eMode ) );
 
-		ImGui::InlineLabel( "Borderless" );
-		if ( ImGui::Checkbox( "##borderless", &m_bBorderless ) )
-		{
-			if ( m_bBorderless )
-			{
-				m_bTitlebar = false;
-			}
+			ImGui::InlineLabel( "Resizable" );
+			ImGui::Text( "%s", coreGlobals.IsWindowResizable() ? "Yes" : "No" );
+
+			ImGui::TextDisabled( "Change these in Project Settings, Graphics, Resolution." );
 		}
 
 		ImGui::Separator();
@@ -302,17 +263,21 @@ void PackageGameDisplay::Draw()
 			m_pGameConfig->positionIterations = coreGlobals.GetPositionIterations();
 			m_pGameConfig->velocityIterations = coreGlobals.GetVelocityIterations();
 			m_pGameConfig->gravity = coreGlobals.GetGravity();
+
 			m_pGameConfig->sGameName = pProjectInfo->GetProjectName();
 			m_pGameConfig->audioConfig = pProjectInfo->GetAudioConfig();
 
-			// Set window flags
+			// Set window size and flags
+			m_pGameConfig->windowWidth = coreGlobals.WindowWidth();
+			m_pGameConfig->windowHeight = coreGlobals.WindowHeight();
+
 			uint32_t flags{ 0 };
 
-			if ( m_bBorderless && !m_bTitlebar )
+			if ( coreGlobals.GetWindowMode() == Scion::Core::EWindowMode::Borderless )
 				flags |= SDL_WINDOW_BORDERLESS;
-			if ( m_bFullScreen )
+			if ( coreGlobals.GetWindowMode() == Scion::Core::EWindowMode::Fullscreen )
 				flags |= SDL_WINDOW_FULLSCREEN;
-			if ( m_bResizable )
+			if ( coreGlobals.IsWindowResizable() )
 				flags |= SDL_WINDOW_RESIZABLE;
 
 			m_pGameConfig->windowFlags = flags;

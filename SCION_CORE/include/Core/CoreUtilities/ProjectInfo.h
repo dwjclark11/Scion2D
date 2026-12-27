@@ -73,6 +73,7 @@ enum class EProjectFolderType
 	SoundFx,			// Sound Fx files
 	Music,				// Background music files
 };
+
 // clang-format on
 
 /*

@@ -129,7 +129,7 @@ void EditorStyleToolDisplay::DrawColorPicker()
 	ImGui::ColorEdit4( "Plot Histogram Hovered", &colors[ ImGuiCol_PlotHistogramHovered ].x );
 	ImGui::ColorEdit4( "Text Selected BG", &colors[ ImGuiCol_TextSelectedBg ].x );
 	ImGui::ColorEdit4( "Drag Drop Target", &colors[ ImGuiCol_DragDropTarget ].x );
-	ImGui::ColorEdit4( "Nav Highlight", &colors[ ImGuiCol_NavHighlight ].x );
+	ImGui::ColorEdit4( "Nav Highlight", &colors[ ImGuiCol_NavCursor ].x );
 	ImGui::ColorEdit4( "Nav Window Highlight", &colors[ ImGuiCol_NavWindowingHighlight ].x );
 	ImGui::ColorEdit4( "Nav Window Dim BG", &colors[ ImGuiCol_NavWindowingDimBg ].x );
 	ImGui::ColorEdit4( "Modal Window Dim BG", &colors[ ImGuiCol_ModalWindowDimBg ].x );
