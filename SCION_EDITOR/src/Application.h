@@ -36,7 +36,7 @@ class Application
 
 	void InitDisplays();
 	void RenderDisplays();
-
+	void RenderFooter();
 	void RegisterEditorMetaFunctions();
 
 	void OnCloseEditor( Scion::Editor::Events::CloseEditorEvent& close );
@@ -55,7 +55,7 @@ class Application
 
 	SDL_Event m_Event;
 	bool m_bIsRunning;
-
+	float m_FPS;
 	// A switch requested while drawing is run from Update. The extra frame lets the modal draw its busy state.
 	std::unique_ptr<Scion::Editor::Events::ProjectSwitchRequestEvent> m_pPendingSwitch;
 	int m_SwitchDelayFrames;

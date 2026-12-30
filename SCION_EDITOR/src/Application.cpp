@@ -577,6 +577,27 @@ void Application::Update()
 	}
 
 	mainRegistry.GetAssetManager().Update();
+
+	// ---- FPS tracking ----
+	{
+		static Uint64 s_lastTick = SDL_GetTicksNS();
+		static float s_fpsAccum = 0.f;
+		static int s_fpsFrames = 0;
+
+		const Uint64 now = SDL_GetTicksNS();
+		const float deltaMs = static_cast<float>( now - s_lastTick ) / 1'000'000.f;
+		s_lastTick = now;
+
+		s_fpsAccum += ( deltaMs > 0.f ) ? ( 1000.f / deltaMs ) : 0.f;
+		s_fpsFrames += 1;
+
+		if ( s_fpsFrames >= 60 )
+		{
+			m_FPS = s_fpsAccum / static_cast<float>( s_fpsFrames );
+			s_fpsAccum = 0.f;
+			s_fpsFrames = 0;
+		}
+	}
 }
 
 void Application::UpdateInputs()
@@ -727,6 +748,7 @@ void Application::InitDisplays()
 void Application::RenderDisplays()
 {
 	InitDisplays();
+	RenderFooter();
 
 	auto& mainRegistry = MAIN_REGISTRY();
 	auto& pDisplayHolder = mainRegistry.GetContext<std::unique_ptr<DisplayHolder>>();
@@ -737,6 +759,126 @@ void Application::RenderDisplays()
 	}
 
 	// Gui::ShowImGuiDemo();
+}
+
+void Application::RenderFooter()
+{
+	constexpr float footerHeight = FOOTER_HEIGHT;
+
+	const ImGuiViewport* pViewport = ImGui::GetMainViewport();
+
+	// Pin to the very bottom of the main viewport.
+	ImGui::SetNextWindowPos( ImVec2( pViewport->Pos.x, pViewport->Pos.y + pViewport->Size.y - footerHeight ) );
+	ImGui::SetNextWindowSize( ImVec2( pViewport->Size.x, footerHeight ) );
+	ImGui::SetNextWindowViewport( pViewport->ID );
+
+	constexpr ImGuiWindowFlags footerFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+											 ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+											 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus |
+											 ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking;
+
+	ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2( 8.f, 0.f ) );
+	ImGui::PushStyleVar( ImGuiStyleVar_WindowRounding, 0.f );
+	ImGui::PushStyleVar( ImGuiStyleVar_WindowBorderSize, 0.f );
+	ImGui::PushStyleVar( ImGuiStyleVar_ItemSpacing, ImVec2( 12.f, 0.f ) );
+	ImGui::PushStyleColor( ImGuiCol_WindowBg, ImVec4( 0.13f, 0.13f, 0.13f, 1.f ) );
+
+	if ( ImGui::Begin( "##Footer", nullptr, footerFlags ) )
+	{
+		// Vertically center everything in the footer bar.
+		const float textHeight = ImGui::GetTextLineHeight();
+		const float centerY = ( footerHeight - textHeight ) * 0.5f;
+		ImGui::SetCursorPosY( centerY );
+
+		// ============================================================
+		// LEFT SECTION
+		// ============================================================
+
+		// -- 1. Unsaved changes indicator --
+		auto& pEditorState = MAIN_REGISTRY().GetContext<EditorStatePtr>();
+		if ( pEditorState && pEditorState->HasUnsavedChanges() )
+		{
+			ImGui::TextColored( ImVec4( 1.f, 0.75f, 0.f, 1.f ), ICON_FA_CIRCLE " Unsaved Changes" );
+		}
+		else
+		{
+			ImGui::TextColored( ImVec4( 0.35f, 0.75f, 0.35f, 1.f ), ICON_FA_CHECK_CIRCLE " Saved" );
+		}
+
+		ImGui::SameLine();
+		ImGui::TextDisabled( "|" );
+		ImGui::SameLine();
+
+		// -- 2. Current active scene name --
+		{
+			const std::string& sSceneName = SCENE_MANAGER().GetCurrentSceneName();
+			const std::string sceneLabel =
+				std::string( ICON_FA_VECTOR_SQUARE " " ) + ( sSceneName.empty() ? "No Scene" : sSceneName );
+			ImGui::TextUnformatted( sceneLabel.c_str() );
+		}
+
+		ImGui::SameLine();
+		ImGui::TextDisabled( "|" );
+		ImGui::SameLine();
+
+		// -- 3. Active tool --
+		{
+			const std::string sActiveTool = pEditorState ? pEditorState->sActiveToolName : "None";
+			const std::string toolLabel = std::string( ICON_FA_MOUSE_POINTER " " ) + sActiveTool;
+			ImGui::TextUnformatted( toolLabel.c_str() );
+		}
+
+		// ============================================================
+		// RIGHT SECTION
+		// ============================================================
+		const float windowWidth = ImGui::GetWindowWidth();
+
+		// Build the right-side strings first so we can measure them.
+		auto& pProjectInfo = MAIN_REGISTRY().GetContext<Scion::Core::ProjectInfoPtr>();
+		const std::string sProject = pProjectInfo ? pProjectInfo->GetProjectName() : "Unknown Project";
+		const std::string projLabel = std::string( ICON_FA_ARCHIVE " " ) + sProject;
+
+		// OpenGL version string
+		const char* pGLVersion = reinterpret_cast<const char*>( glGetString( GL_VERSION ) );
+		const std::string sGLVersion = pGLVersion ? std::string( "GL " ) + pGLVersion : "GL Unknown";
+
+		// FPS
+		const std::string sFPS =
+			std::string( ICON_FA_TACHOMETER_ALT " " ) + std::to_string( static_cast<int>( m_FPS ) ) + " FPS";
+
+		// Measure combined right-side width.
+		const float rightWidth = ImGui::CalcTextSize( projLabel.c_str() ).x + ImGui::CalcTextSize( " | " ).x +
+								 ImGui::CalcTextSize( sGLVersion.c_str() ).x + ImGui::CalcTextSize( " | " ).x +
+								 ImGui::CalcTextSize( sFPS.c_str() ).x + ImGui::GetStyle().ItemSpacing.x * 4.f +
+								 8.f; // right padding
+
+		ImGui::SameLine( windowWidth - rightWidth );
+		ImGui::SetCursorPosY( centerY );
+
+		// -- 4. Project name --
+		ImGui::TextUnformatted( projLabel.c_str() );
+
+		ImGui::SameLine();
+		ImGui::TextDisabled( "|" );
+		ImGui::SameLine();
+
+		// -- 5. OpenGL version --
+		ImGui::TextDisabled( "%s", sGLVersion.c_str() );
+
+		ImGui::SameLine();
+		ImGui::TextDisabled( "|" );
+		ImGui::SameLine();
+
+		// -- 6. FPS counter (green when good, yellow when low) --
+		const ImVec4 fpsColor = ( m_FPS >= 50.f )	 ? ImVec4( 0.35f, 0.75f, 0.35f, 1.f )
+								: ( m_FPS >= 30.f ) ? ImVec4( 1.f, 0.75f, 0.f, 1.f )
+													 : ImVec4( 0.9f, 0.2f, 0.2f, 1.f );
+		ImGui::TextColored( fpsColor, "%s", sFPS.c_str() );
+	}
+	ImGui::End();
+
+	ImGui::PopStyleColor();
+	ImGui::PopStyleVar( 4 );
 }
 
 void Application::RegisterEditorMetaFunctions()
@@ -815,6 +957,7 @@ Application::Application()
 	: m_pWindow{ nullptr }
 	, m_Event{}
 	, m_bIsRunning{ true }
+	, m_FPS{ 0.f }
 	, m_pPendingSwitch{ nullptr }
 	, m_SwitchDelayFrames{ 0 }
 {
@@ -822,7 +965,7 @@ Application::Application()
 
 Application& Application::GetInstance()
 {
-	static Application app{};
+	static Application app{}; 
 	return app;
 }
 
