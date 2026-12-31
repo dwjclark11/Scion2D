@@ -1,12 +1,18 @@
 #include <gtest/gtest.h>
+#include "Core/ECS/Components/LightComponent.h"
 #include "Core/Loaders/GameObjectFile.h"
+#include "Core/Loaders/GameObjectLightConversion.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <random>
+#include <utility>
+#include <vector>
 #include <zlib.h>
 
 using namespace Scion::Core::Loaders;
@@ -86,6 +92,24 @@ GameObjectRecord MakeFullRecord( const std::string& sName )
 	r.text = txt;
 
 	r.bHasUI = true;
+
+	GameObjectLight l;
+	l.type = 1;
+	l.colorR = 0.25f;
+	l.colorG = 0.5f;
+	l.colorB = 0.75f;
+	l.intensity = 3.5f;
+	l.radius = 200.f;
+	l.falloff = 1.5f;
+	l.offsetX = -4.f;
+	l.offsetY = 6.f;
+	l.height = 12.f;
+	l.direction = 270.f;
+	l.innerAngle = 10.f;
+	l.outerAngle = 40.f;
+	l.bEnabled = false;
+	l.bCastsShadows = true;
+	r.light = l;
 	return r;
 }
 
@@ -201,6 +225,28 @@ void ExpectEqual( const GameObjectRecord& a, const GameObjectRecord& b )
 		EXPECT_EQ( p.bCollider, q.bCollider );
 		EXPECT_EQ( p.bTrigger, q.bTrigger );
 		EXPECT_EQ( p.bIsFriendly, q.bIsFriendly );
+	}
+
+	ASSERT_EQ( a.light.has_value(), b.light.has_value() );
+	if ( a.light )
+	{
+		const auto& l = *a.light;
+		const auto& m = *b.light;
+		EXPECT_EQ( l.type, m.type );
+		EXPECT_EQ( l.colorR, m.colorR );
+		EXPECT_EQ( l.colorG, m.colorG );
+		EXPECT_EQ( l.colorB, m.colorB );
+		EXPECT_EQ( l.intensity, m.intensity );
+		EXPECT_EQ( l.radius, m.radius );
+		EXPECT_EQ( l.falloff, m.falloff );
+		EXPECT_EQ( l.offsetX, m.offsetX );
+		EXPECT_EQ( l.offsetY, m.offsetY );
+		EXPECT_EQ( l.height, m.height );
+		EXPECT_EQ( l.direction, m.direction );
+		EXPECT_EQ( l.innerAngle, m.innerAngle );
+		EXPECT_EQ( l.outerAngle, m.outerAngle );
+		EXPECT_EQ( l.bEnabled, m.bEnabled );
+		EXPECT_EQ( l.bCastsShadows, m.bCastsShadows );
 	}
 
 	ASSERT_EQ( a.text.has_value(), b.text.has_value() );
@@ -524,7 +570,7 @@ TEST( GameObjectFile, WrongMagicVersionAndFlagsAreRejected )
 	EXPECT_NE( diag.sError.find( "magic" ), std::string::npos ) << diag.sError;
 
 	bad = good;
-	bad[ 4 ] = 2;
+	bad[ 4 ] = 3;
 	FixCrc( bad );
 	EXPECT_FALSE( GameObjectFile::Deserialize( bad.data(), bad.size(), &diag ).has_value() );
 	EXPECT_NE( diag.sError.find( "version" ), std::string::npos ) << diag.sError;
@@ -777,4 +823,356 @@ TEST( GameObjectFile, LargeListRoundTripsAndReportsSizes )
 					 ms( t0, t1 ),
 					 ms( t1, t2 ) );
 	}
+}
+
+namespace
+{
+constexpr size_t LIGHT_RECORD_SIZE{ 50 };
+constexpr size_t FOOTER_BYTES{ 4 };
+
+GameObjectData OneLight( const GameObjectLight& light )
+{
+	GameObjectData data;
+	data.bCompressed = false;
+	GameObjectRecord r = MakeSimple( "lamp" );
+	r.light = light;
+	data.objects = { r };
+	return data;
+}
+
+/* The light record is the last thing in an uncompressed file, right before the checksum. */
+size_t LightOffset( const std::vector<uint8_t>& bytes )
+{
+	return bytes.size() - FOOTER_BYTES - LIGHT_RECORD_SIZE;
+}
+} // namespace
+
+TEST( GameObjectFileLight, DefaultLightRoundTrips )
+{
+	GameObjectData data = OneLight( GameObjectLight{} );
+	const auto bytes = Bytes( data );
+	const auto back = GameObjectFile::Deserialize( bytes.data(), bytes.size() );
+	ASSERT_TRUE( back.has_value() );
+	ASSERT_EQ( back->objects.size(), 1u );
+	ExpectEqual( data.objects[ 0 ], back->objects[ 0 ] );
+	EXPECT_TRUE( back->objects[ 0 ].light->bEnabled );
+	EXPECT_FALSE( back->objects[ 0 ].light->bCastsShadows );
+}
+
+TEST( GameObjectFileLight, EveryFlagCombinationRoundTrips )
+{
+	for ( int bits = 0; bits < 4; ++bits )
+	{
+		GameObjectLight light;
+		light.bEnabled = ( bits & 1 ) != 0;
+		light.bCastsShadows = ( bits & 2 ) != 0;
+		const GameObjectData data = OneLight( light );
+		const auto bytes = Bytes( data );
+		const auto back = GameObjectFile::Deserialize( bytes.data(), bytes.size() );
+		ASSERT_TRUE( back.has_value() ) << bits;
+		EXPECT_EQ( back->objects[ 0 ].light->bEnabled, light.bEnabled ) << bits;
+		EXPECT_EQ( back->objects[ 0 ].light->bCastsShadows, light.bCastsShadows ) << bits;
+	}
+}
+
+TEST( GameObjectFileLight, BothTypesRoundTripCompressedAndNot )
+{
+	for ( uint8_t type : { 0, 1 } )
+	{
+		for ( bool bCompressed : { false, true } )
+		{
+			GameObjectLight light;
+			light.type = type;
+			GameObjectData data = OneLight( light );
+			data.bCompressed = bCompressed;
+			const auto bytes = Bytes( data );
+			const auto back = GameObjectFile::Deserialize( bytes.data(), bytes.size() );
+			ASSERT_TRUE( back.has_value() );
+			EXPECT_EQ( back->objects[ 0 ].light->type, type );
+		}
+	}
+}
+
+TEST( GameObjectFileLight, FullRecordWithEveryComponentRoundTrips )
+{
+	GameObjectData data;
+	data.objects = { MakeFullRecord( "a" ), MakeSimple( "b" ) };
+	const auto bytes = Bytes( data );
+	const auto back = GameObjectFile::Deserialize( bytes.data(), bytes.size() );
+	ASSERT_TRUE( back.has_value() );
+	ASSERT_EQ( back->objects.size(), 2u );
+	ExpectEqual( data.objects[ 0 ], back->objects[ 0 ] );
+	EXPECT_FALSE( back->objects[ 1 ].light.has_value() );
+}
+
+TEST( GameObjectFileLight, WriterUsesVersionTwo )
+{
+	const auto bytes = Bytes( OneLight( GameObjectLight{} ) );
+	EXPECT_EQ( bytes[ 4 ], 2 );
+	EXPECT_EQ( bytes[ 5 ], 0 );
+}
+
+TEST( GameObjectFileLight, VersionOneFileWithoutLightsStillReads )
+{
+	GameObjectData data;
+	data.bCompressed = false;
+	GameObjectRecord r = MakeFullRecord( "old" );
+	r.light.reset();
+	data.objects = { r, MakeSimple( "other", 3.f ) };
+
+	auto bytes = Bytes( data );
+	bytes[ 4 ] = 1;
+	FixCrc( bytes );
+
+	GameObjectFileDiagnostics diag;
+	const auto back = GameObjectFile::Deserialize( bytes.data(), bytes.size(), &diag );
+	ASSERT_TRUE( back.has_value() ) << diag.sError;
+	ASSERT_EQ( back->objects.size(), 2u );
+	ExpectEqual( data.objects[ 0 ], back->objects[ 0 ] );
+	EXPECT_FALSE( back->objects[ 0 ].light.has_value() );
+}
+
+TEST( GameObjectFileLight, VersionOneFileCannotHaveALight )
+{
+	auto bytes = Bytes( OneLight( GameObjectLight{} ) );
+	bytes[ 4 ] = 1;
+	FixCrc( bytes );
+
+	GameObjectFileDiagnostics diag;
+	EXPECT_FALSE( GameObjectFile::Deserialize( bytes.data(), bytes.size(), &diag ).has_value() );
+	EXPECT_NE( diag.sError.find( "unknown components" ), std::string::npos ) << diag.sError;
+}
+
+TEST( GameObjectFileLight, VersionZeroAndThreeAreRejected )
+{
+	const auto good = Bytes( OneLight( GameObjectLight{} ) );
+	for ( uint8_t version : { 0, 3 } )
+	{
+		auto bytes = good;
+		bytes[ 4 ] = version;
+		FixCrc( bytes );
+		GameObjectFileDiagnostics diag;
+		EXPECT_FALSE( GameObjectFile::Deserialize( bytes.data(), bytes.size(), &diag ).has_value() ) << int( version );
+		EXPECT_NE( diag.sError.find( "version" ), std::string::npos ) << diag.sError;
+	}
+}
+
+TEST( GameObjectFileLight, UnknownLightFlagBitIsRejected )
+{
+	auto bytes = Bytes( OneLight( GameObjectLight{} ) );
+	bytes[ bytes.size() - FOOTER_BYTES - 1 ] |= 0x04;
+	FixCrc( bytes );
+
+	GameObjectFileDiagnostics diag;
+	EXPECT_FALSE( GameObjectFile::Deserialize( bytes.data(), bytes.size(), &diag ).has_value() );
+	EXPECT_NE( diag.sError.find( "light flags" ), std::string::npos ) << diag.sError;
+}
+
+TEST( GameObjectFileLight, DamagedLightRecordFailsCleanly )
+{
+	const auto good = Bytes( OneLight( GameObjectLight{} ) );
+	GameObjectFileDiagnostics diag;
+
+	{
+		auto bytes = good;
+		bytes[ LightOffset( bytes ) ] = 9;
+		FixCrc( bytes );
+		EXPECT_FALSE( GameObjectFile::Deserialize( bytes.data(), bytes.size(), &diag ).has_value() );
+		EXPECT_NE( diag.sError.find( "light type" ), std::string::npos ) << diag.sError;
+	}
+
+	{
+		/* The radius is the 5th float after the type byte, so it starts at byte 17 of the record. */
+		auto bytes = good;
+		const float nan = std::numeric_limits<float>::quiet_NaN();
+		std::memcpy( bytes.data() + LightOffset( bytes ) + 1 + 4 * 4, &nan, sizeof( nan ) );
+		FixCrc( bytes );
+		EXPECT_FALSE( GameObjectFile::Deserialize( bytes.data(), bytes.size(), &diag ).has_value() );
+		EXPECT_NE( diag.sError.find( "radius" ), std::string::npos ) << diag.sError;
+	}
+
+	{
+		/* Cut the last record short. The counts in the header still promise a full light. */
+		auto bytes = good;
+		bytes.erase( bytes.end() - FOOTER_BYTES - 10, bytes.end() - FOOTER_BYTES );
+		FixCrc( bytes );
+		EXPECT_FALSE( GameObjectFile::Deserialize( bytes.data(), bytes.size(), &diag ).has_value() );
+	}
+}
+
+TEST( GameObjectFileLight, EveryTruncationIsRejected )
+{
+	const auto good = Bytes( OneLight( GameObjectLight{} ) );
+	ASSERT_TRUE( GameObjectFile::Deserialize( good.data(), good.size() ).has_value() );
+
+	// Length 0 is the empty list, ZeroBytesIsAnEmptyList covers it
+	for ( size_t length = 1; length < good.size(); ++length )
+	{
+		auto bytes = good;
+		bytes.resize( length );
+		// With the footer repaired the only thing wrong is the missing data
+		if ( length > FOOTER_BYTES )
+			FixCrc( bytes );
+
+		GameObjectFileDiagnostics diag;
+		EXPECT_FALSE( GameObjectFile::Deserialize( bytes.data(), bytes.size(), &diag ).has_value() )
+			<< "length " << length << " of " << good.size();
+		EXPECT_FALSE( diag.sError.empty() ) << "length " << length;
+	}
+}
+
+TEST( GameObjectFileLight, EveryBitFlipInTheLightRecordIsRejectedOrLeavesAValidFile )
+{
+	// Every value is away from the edges of its range, so a flipped sign or exponent bit lands outside of it
+	GameObjectLight base;
+	base.type = 1;
+	base.colorR = 0.5f;
+	base.colorG = 0.25f;
+	base.colorB = 0.75f;
+	base.intensity = 5.f;
+	base.radius = 100.f;
+	base.falloff = 2.f;
+	base.offsetX = 3.f;
+	base.offsetY = -4.f;
+	base.height = 100.f;
+	base.direction = 45.f;
+	base.innerAngle = 20.f;
+	base.outerAngle = 35.f;
+
+	const auto good = Bytes( OneLight( base ) );
+	size_t rejected{ 0 };
+	size_t accepted{ 0 };
+
+	for ( size_t i = LightOffset( good ); i < good.size() - FOOTER_BYTES; ++i )
+	{
+		for ( uint8_t bit = 0; bit < 8; ++bit )
+		{
+			auto bytes = good;
+			bytes[ i ] ^= static_cast<uint8_t>( 1u << bit );
+			FixCrc( bytes );
+
+			GameObjectFileDiagnostics diag;
+			const auto data = GameObjectFile::Deserialize( bytes.data(), bytes.size(), &diag );
+			if ( !data.has_value() )
+			{
+				++rejected;
+				EXPECT_FALSE( diag.sError.empty() ) << "byte " << i << " bit " << static_cast<int>( bit );
+				continue;
+			}
+
+			// Not every flip is damage (a low bit of a float is still a light). Whatever gets in must be a light
+			// the writer accepts, and it must survive another trip through the file unchanged.
+			++accepted;
+			EXPECT_TRUE( GameObjectFile::Validate( *data ) ) << "byte " << i << " bit " << static_cast<int>( bit );
+
+			// The component decides what a valid light is, not the file code, so a check missing in the file
+			// code cannot hide behind itself
+			ASSERT_EQ( data->objects.size(), 1u );
+			ASSERT_TRUE( data->objects[ 0 ].light.has_value() );
+			EXPECT_TRUE( Scion::Core::Loaders::LightFromRecord( *data->objects[ 0 ].light ).IsValid() )
+				<< "byte " << i << " bit " << static_cast<int>( bit );
+
+			std::vector<uint8_t> again;
+			ASSERT_TRUE( GameObjectFile::Serialize( *data, again, &diag ) ) << diag.sError;
+			const auto back = GameObjectFile::Deserialize( again.data(), again.size(), &diag );
+			ASSERT_TRUE( back.has_value() ) << diag.sError;
+
+			std::vector<uint8_t> third;
+			ASSERT_TRUE( GameObjectFile::Serialize( *back, third, &diag ) ) << diag.sError;
+			EXPECT_EQ( again, third ) << "byte " << i << " bit " << static_cast<int>( bit );
+		}
+	}
+
+	// Flipping the type, the exponents and the sign bits breaks the ranges, a flip in a low mantissa bit does not
+	EXPECT_GT( rejected, 0u );
+	EXPECT_GT( accepted, 0u );
+	EXPECT_EQ( rejected + accepted, ( good.size() - FOOTER_BYTES - LightOffset( good ) ) * 8u );
+}
+
+TEST( GameObjectFileLight, FlippingAnyBitWithoutRepairingTheCrcIsRejected )
+{
+	const auto good = Bytes( OneLight( GameObjectLight{} ) );
+
+	for ( size_t i = 0; i < good.size(); ++i )
+	{
+		for ( uint8_t bit = 0; bit < 8; ++bit )
+		{
+			auto bytes = good;
+			bytes[ i ] ^= static_cast<uint8_t>( 1u << bit );
+			EXPECT_FALSE( GameObjectFile::Deserialize( bytes.data(), bytes.size() ).has_value() )
+				<< "byte " << i << " bit " << static_cast<int>( bit );
+		}
+	}
+}
+
+TEST( GameObjectFileLight, OutOfRangeValuesAreRejectedOnWrite )
+{
+	const float nan = std::numeric_limits<float>::quiet_NaN();
+	const float inf = std::numeric_limits<float>::infinity();
+
+	std::vector<std::pair<const char*, std::function<void( GameObjectLight& )>>> cases{
+		{ "type", []( GameObjectLight& l ) { l.type = 2; } },
+		{ "color high", []( GameObjectLight& l ) { l.colorR = 1.5f; } },
+		{ "color low", []( GameObjectLight& l ) { l.colorG = -0.1f; } },
+		{ "color nan", [ nan ]( GameObjectLight& l ) { l.colorB = nan; } },
+		{ "intensity high", []( GameObjectLight& l ) { l.intensity = 1000.5f; } },
+		{ "intensity low", []( GameObjectLight& l ) { l.intensity = -1.f; } },
+		{ "radius zero", []( GameObjectLight& l ) { l.radius = 0.f; } },
+		{ "radius negative", []( GameObjectLight& l ) { l.radius = -5.f; } },
+		{ "radius high", []( GameObjectLight& l ) { l.radius = 65537.f; } },
+		{ "radius inf", [ inf ]( GameObjectLight& l ) { l.radius = inf; } },
+		{ "falloff low", []( GameObjectLight& l ) { l.falloff = 0.05f; } },
+		{ "falloff high", []( GameObjectLight& l ) { l.falloff = 8.5f; } },
+		{ "offset nan", [ nan ]( GameObjectLight& l ) { l.offsetX = nan; } },
+		{ "offset inf", [ inf ]( GameObjectLight& l ) { l.offsetY = -inf; } },
+		{ "height low", []( GameObjectLight& l ) { l.height = -1.f; } },
+		{ "height high", []( GameObjectLight& l ) { l.height = 70000.f; } },
+		{ "direction nan", [ nan ]( GameObjectLight& l ) { l.direction = nan; } },
+		{ "inner negative", []( GameObjectLight& l ) { l.innerAngle = -1.f; } },
+		{ "outer high", []( GameObjectLight& l ) { l.outerAngle = 181.f; } },
+		{ "inner over outer",
+		  []( GameObjectLight& l ) {
+			  l.innerAngle = 50.f;
+			  l.outerAngle = 40.f;
+		  } },
+	};
+
+	for ( const auto& [ sName, change ] : cases )
+	{
+		GameObjectLight light;
+		change( light );
+		const GameObjectData data = OneLight( light );
+		std::vector<uint8_t> bytes;
+		GameObjectFileDiagnostics diag;
+		EXPECT_FALSE( GameObjectFile::Serialize( data, bytes, &diag ) ) << sName;
+		EXPECT_FALSE( diag.sError.empty() ) << sName;
+		EXPECT_FALSE( GameObjectFile::Validate( data ) ) << sName;
+	}
+}
+
+TEST( GameObjectFileLight, EdgeValuesAreAccepted )
+{
+	GameObjectLight light;
+	light.colorR = 0.f;
+	light.colorG = 1.f;
+	light.intensity = 0.f;
+	light.radius = 65536.f;
+	light.falloff = 8.f;
+	light.height = 65536.f;
+	light.innerAngle = 0.f;
+	light.outerAngle = 180.f;
+	EXPECT_TRUE( GameObjectFile::Validate( OneLight( light ) ) );
+
+	light.intensity = 1000.f;
+	light.falloff = 0.1f;
+	light.height = 0.f;
+	light.innerAngle = 90.f;
+	light.outerAngle = 90.f;
+	EXPECT_TRUE( GameObjectFile::Validate( OneLight( light ) ) );
+}
+
+TEST( GameObjectFileLight, SameDataGivesSameBytes )
+{
+	const GameObjectData data = OneLight( GameObjectLight{} );
+	EXPECT_EQ( Bytes( data ), Bytes( data ) );
 }
