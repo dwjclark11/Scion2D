@@ -32,6 +32,7 @@ struct SceneRuntimeData
 	std::string sSceneName;
 	std::string sDefaultMusic;
 	Scion::Core::Canvas canvas;
+	glm::vec3 ambient{ 1.f };
 };
 
 /*

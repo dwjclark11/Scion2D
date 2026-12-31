@@ -56,7 +56,9 @@ bool SceneHierarchyDisplay::OpenTreeNode( Scion::Core::ECS::Entity& entity )
 
 	bool bTreeNodeOpen{ false };
 
-	bTreeNodeOpen = ImGui::TreeNodeEx( fmt::format( "{} {}", ICON_FA_CUBE, name ).c_str(), nodeFlags );
+	// A light gets a light bulb, everything else keeps the cube
+	const char* pIcon = entity.HasComponent<LightComponent>() ? ICON_FA_LIGHTBULB : ICON_FA_CUBE;
+	bTreeNodeOpen = ImGui::TreeNodeEx( fmt::format( "{} {}", pIcon, name ).c_str(), nodeFlags );
 	auto pCurrentScene = SCENE_MANAGER().GetCurrentScene();
 
 	if ( ImGui::IsItemClicked() )

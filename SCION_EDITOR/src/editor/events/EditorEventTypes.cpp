@@ -10,6 +10,7 @@ static std::map<EComponentType, std::string> g_mapComponentToStr
 	{ EComponentType::Sprite, "SpriteComponent" },
 	{ EComponentType::Animation, "AnimationComponent" },
 	{ EComponentType::Text, "TextComponent" },
+	{ EComponentType::Light, "LightComponent" },
 	{ EComponentType::UI, "UIComponent" },
 	{ EComponentType::Physics, "PhysicsComponent" },
 	{ EComponentType::RigidBody, "RigidBodyComponent" },

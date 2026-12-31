@@ -124,6 +124,7 @@ enum class EComponentType
 	Animation,
 	Tile,
 	UI,
+	Light,
 	NoType
 };
 

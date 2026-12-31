@@ -1,4 +1,5 @@
 #include "Rendering/Essentials/FontLoader.h"
+#include "Rendering/Utils/GLDebugLabel.h"
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include <stb_truetype.h>
@@ -90,16 +91,13 @@ namespace
 	const float scale = stbtt_ScaleForPixelHeight( &fontInfo, fontSize );
 	const float fontAscent = static_cast<float>( ascent ) * scale;
 
-	// Preserve existing OpenGL state
-	GLint previousTexture{};
+	// Preserve the pixel unpack alignment
 	GLint previousAlignment{};
-
-	glGetIntegerv( GL_TEXTURE_BINDING_2D, &previousTexture );
 	glGetIntegerv( GL_UNPACK_ALIGNMENT, &previousAlignment );
 
 	// Create font texture
 	GLuint fontId{};
-	glGenTextures( 1, &fontId );
+	glCreateTextures( GL_TEXTURE_2D, 1, &fontId );
 
 	if ( fontId == 0 )
 	{
@@ -107,41 +105,36 @@ namespace
 		return nullptr;
 	}
 
-	glBindTexture( GL_TEXTURE_2D, fontId );
+	SetGLLabel( GL_TEXTURE, fontId, filename.empty() ? "FontAtlas" : filename );
+
+	glTextureStorage2D( fontId, 1, GL_R8, width, height );
 
 	// The bitmap contains one byte per pixel
 	glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
-
-	glTexImage2D( GL_TEXTURE_2D, 0, GL_R8, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, bitmap.data() );
+	glTextureSubImage2D( fontId, 0, 0, 0, width, height, GL_RED, GL_UNSIGNED_BYTE, bitmap.data() );
+	glPixelStorei( GL_UNPACK_ALIGNMENT, previousAlignment );
 
 	// Verify the texture storage was allocated
 	GLint uploadedWidth{};
 	GLint uploadedHeight{};
 
-	glGetTexLevelParameteriv( GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &uploadedWidth );
-
-	glGetTexLevelParameteriv( GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &uploadedHeight );
+	glGetTextureLevelParameteriv( fontId, 0, GL_TEXTURE_WIDTH, &uploadedWidth );
+	glGetTextureLevelParameteriv( fontId, 0, GL_TEXTURE_HEIGHT, &uploadedHeight );
 
 	if ( uploadedWidth != width || uploadedHeight != height )
 	{
 		SCION_ERROR( "Failed to allocate font texture [{}].", filename );
 
-		glPixelStorei( GL_UNPACK_ALIGNMENT, previousAlignment );
-		glBindTexture( GL_TEXTURE_2D, static_cast<GLuint>( previousTexture ) );
 		glDeleteTextures( 1, &fontId );
 
 		return nullptr;
 	}
 
 	// Configure texture sampling
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
-
-	// Restore previous OpenGL state
-	glPixelStorei( GL_UNPACK_ALIGNMENT, previousAlignment );
-	glBindTexture( GL_TEXTURE_2D, static_cast<GLuint>( previousTexture ) );
+	glTextureParameteri( fontId, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+	glTextureParameteri( fontId, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+	glTextureParameteri( fontId, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+	glTextureParameteri( fontId, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
 
 	// Transfer texture ownership to Font
 	try

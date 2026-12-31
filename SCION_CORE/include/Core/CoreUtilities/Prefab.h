@@ -44,6 +44,7 @@ struct PrefabbedEntity
 	std::optional<Scion::Core::ECS::RigidBodyComponent> rigidBody{ std::nullopt };
 	std::optional<Scion::Core::ECS::Identification> id{ std::nullopt };
 	std::optional<Scion::Core::ECS::TextComponent> textComp{ std::nullopt };
+	std::optional<Scion::Core::ECS::LightComponent> lightComp{ std::nullopt };
 	std::optional<Scion::Core::ECS::UIComponent> uiComp{ std::nullopt };
 	std::optional<PrefabbedRelationships> relationships{ std::nullopt };
 };
@@ -84,7 +85,7 @@ class PrefabCreator
 	static std::unique_ptr<Prefab> CreatePrefab( EPrefabType eType, Scion::Core::ECS::Entity& entityToPrefab );
 	static std::unique_ptr<Prefab> CreatePrefab( const std::string& sPrefabPath );
 	static std::unique_ptr<Scion::Core::ECS::Entity> AddPrefabToScene( const Prefab& prefab,
-																	  Scion::Core::ECS::Registry& registry );
+																	   Scion::Core::ECS::Registry& registry );
 	static bool DeletePrefab( Prefab& prefabToDelete );
 
 	static void CreateLuaBind( sol::state& lua );

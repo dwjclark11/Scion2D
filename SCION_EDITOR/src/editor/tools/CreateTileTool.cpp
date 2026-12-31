@@ -2,6 +2,7 @@
 #include "Core/Resources/AssetManager.h"
 #include "Core/ECS/MainRegistry.h"
 #include "Rendering/Core/Camera2D.h"
+#include "Rendering/Core/Renderer.h"
 #include "Logger/Logger.h"
 
 #include <Rendering/Essentials/Shader.h>
@@ -112,8 +113,7 @@ void CreateTileTool::Draw()
 		return;
 
 	pShader->Enable();
-	auto camMat = m_pCamera->GetCameraMatrix();
-	pShader->SetUniformMat4( "uProjection", camMat );
+	MAIN_REGISTRY().GetRenderer().SetCamera( *m_pCamera );
 	DrawMouseSprite();
 	pShader->Disable();
 }

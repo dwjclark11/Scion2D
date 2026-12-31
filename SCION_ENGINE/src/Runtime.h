@@ -55,6 +55,6 @@ class RuntimeApp
 	   channels to allocate. This needs to be done after the config and registry
 	   have already been initialized.
 	*/
-	int m_DeltaAllocatedChannels;
+	int m_DeltaAllocatedChannels{ 0 };
 };
 } // namespace Scion::Engine

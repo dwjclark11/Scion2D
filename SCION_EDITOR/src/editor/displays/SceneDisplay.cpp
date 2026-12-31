@@ -7,11 +7,13 @@
 #include "Core/ECS/Components/AllComponents.h"
 #include "Core/Systems/AnimationSystem.h"
 #include "Core/Systems/RenderSystem.h"
+#include "Core/Scene/SceneManager.h"
 #include "Core/Systems/RenderUISystem.h"
 #include "Core/Systems/RenderShapeSystem.h"
 #include "Core/Systems/PhysicsSystem.h"
 #include "Core/Systems/ScriptingSystem.h"
 #include "Core/CoreUtilities/CoreEngineData.h"
+#include "Core/CoreUtilities/FramePacer.h"
 
 #include "Logger/Logger.h"
 #include "Logger/CrashLogger.h"
@@ -85,6 +87,15 @@ void SceneDisplay::LoadScene()
 
 	// Add the temporary event dispatcher
 	runtimeRegistry.AddToContext( std::make_unique<Scion::Core::Events::EventDispatcher>() );
+
+	// The render system reads the scene ambient from here. RenderScene copies it from the runtime data every frame.
+	auto& pSceneData = runtimeRegistry.AddToContext( std::make_unique<Scion::Core::SceneManagerData>() );
+	if ( auto* pRuntimeData = pCurrentScene->GetRuntimeData() )
+	{
+		pSceneData->sSceneName = pRuntimeData->sSceneName;
+		pSceneData->sDefaultMusic = pRuntimeData->sDefaultMusic;
+		pSceneData->ambient = pRuntimeData->ambient;
+	}
 
 	// Add necessary systems
 	auto& scriptSystem = runtimeRegistry.AddToContext( std::make_unique<ScriptingSystem>() );
@@ -217,6 +228,7 @@ void SceneDisplay::UnloadScene()
 	runtimeRegistry.RemoveContext<std::unique_ptr<Scion::Physics::ContactListener>>();
 	runtimeRegistry.RemoveContext<std::unique_ptr<ScriptingSystem>>();
 	runtimeRegistry.RemoveContext<std::unique_ptr<Scion::Core::Events::EventDispatcher>>();
+	runtimeRegistry.RemoveContext<std::unique_ptr<Scion::Core::SceneManagerData>>();
 	runtimeRegistry.RemoveContext<MainScriptPtr>();
 	runtimeRegistry.RemoveContext<std::unique_ptr<sol::state>>();
 
@@ -267,6 +279,14 @@ void SceneDisplay::RenderScene() const
 	{
 		auto& runtimeRegistry = pCurrentScene->GetRuntimeRegistry();
 		auto& camera = runtimeRegistry.GetContext<std::unique_ptr<Camera2D>>();
+
+		auto* pSceneData = runtimeRegistry.TryGetContext<std::unique_ptr<Scion::Core::SceneManagerData>>();
+		auto* pRuntimeData = pCurrentScene->GetRuntimeData();
+		if ( pSceneData && pRuntimeData )
+		{
+			( *pSceneData )->ambient = pRuntimeData->ambient;
+		}
+
 		renderSystem.Update( runtimeRegistry, *camera );
 
 		if ( CORE_GLOBALS().RenderCollidersEnabled() )
@@ -485,14 +505,9 @@ void SceneDisplay::Update()
 	auto& mainRegistry = MAIN_REGISTRY();
 	auto& coreGlobals = CORE_GLOBALS();
 
-	double dt = coreGlobals.GetDeltaTime();
+	static Scion::Core::FramePacer framePacer{ TARGET_FRAME_TIME };
+	framePacer.Wait();
 	coreGlobals.UpdateDeltaTime();
-
-	// Clamp delta time to the target frame rate
-	if ( dt < TARGET_FRAME_TIME )
-	{
-		std::this_thread::sleep_for( std::chrono::duration<double>( TARGET_FRAME_TIME - dt ) );
-	}
 
 	auto& camera = runtimeRegistry.GetContext<std::unique_ptr<Scion::Rendering::Camera2D>>();
 	if ( !camera )
@@ -506,7 +521,8 @@ void SceneDisplay::Update()
 	auto& scriptSystem = runtimeRegistry.GetContext<std::unique_ptr<Scion::Core::Systems::ScriptingSystem>>();
 	scriptSystem->Update( runtimeRegistry );
 
-	if ( coreGlobals.IsPhysicsEnabled() )
+	// Paused physics is skipped here too, like in the packaged game
+	if ( coreGlobals.IsPhysicsEnabled() && !coreGlobals.IsPhysicsPaused() )
 	{
 		auto& pPhysicsWorld = runtimeRegistry.GetContext<Scion::Physics::PhysicsWorld>();
 		pPhysicsWorld->Step( TARGET_FRAME_TIME_F );

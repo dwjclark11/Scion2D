@@ -34,6 +34,7 @@ class DrawComponentsUtil
 	static void DrawImGuiComponent( Scion::Core::ECS::PhysicsComponent& physics );
 	static void DrawImGuiComponent( Scion::Core::ECS::RigidBodyComponent& rigidbody );
 	static void DrawImGuiComponent( Scion::Core::ECS::TextComponent& textComponent );
+	static void DrawImGuiComponent( Scion::Core::ECS::LightComponent& light );
 	static void DrawImGuiComponent( Scion::Core::ECS::Identification& identification );
 
 	// Test to deal with Relationships.
@@ -47,7 +48,9 @@ class DrawComponentsUtil
 	static void DrawImGuiComponent( Scion::Core::ECS::Entity& entity, Scion::Core::ECS::PhysicsComponent& physics );
 	static void DrawImGuiComponent( Scion::Core::ECS::Entity& entity, Scion::Core::ECS::RigidBodyComponent& rigidbody );
 	static void DrawImGuiComponent( Scion::Core::ECS::Entity& entity, Scion::Core::ECS::TextComponent& textComponent );
-	static void DrawImGuiComponent( Scion::Core::ECS::Entity& entity, Scion::Core::ECS::Identification& identification );
+	static void DrawImGuiComponent( Scion::Core::ECS::Entity& entity, Scion::Core::ECS::LightComponent& light );
+	static void DrawImGuiComponent( Scion::Core::ECS::Entity& entity,
+									Scion::Core::ECS::Identification& identification );
 };
 
 } // namespace Scion::Editor

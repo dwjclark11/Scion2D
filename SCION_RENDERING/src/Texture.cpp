@@ -22,13 +22,14 @@ Texture::Texture( GLuint id, int width, int height, TextureType type, const std:
 
 void Texture::Bind()
 {
-	glBindTexture( GL_TEXTURE_2D, m_TextureID );
+	glBindTextureUnit( 0, m_TextureID );
 }
 
 void Texture::Unbind()
 {
-	glBindTexture( GL_TEXTURE_2D, 0 );
+	glBindTextureUnit( 0, 0 );
 }
+
 void Texture::Destroy()
 {
 	glDeleteTextures( 1, &m_TextureID );

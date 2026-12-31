@@ -1,5 +1,6 @@
 #include "Rendering/Core/PickingBatchRenderer.h"
 #include <algorithm>
+#include <ranges>
 
 namespace Scion::Rendering
 {
@@ -13,13 +14,15 @@ void PickingBatchRenderer::Initialize()
 
 void PickingBatchRenderer::GenerateBatches()
 {
+	// The index buffer only covers MAX_SPRITES, more would read past its end
+	const size_t count = std::min( m_Glyphs.size(), MAX_SPRITES );
 	std::vector<PickingVertex> vertices;
-	vertices.resize( m_Glyphs.size() * NUM_SPRITE_VERTICES );
+	vertices.resize( count * NUM_SPRITE_VERTICES );
 
 	int currentVertex{ 0 }, currentSprite{ 0 };
 	GLuint offset{ 0 }, prevTextureID{ 0 };
 
-	for ( const auto& sprite : m_Glyphs )
+	for ( const auto& sprite : m_Glyphs | std::views::take( count ) )
 	{
 		if ( currentSprite == 0 )
 			m_Batches.emplace_back( std::make_unique<Batch>(
@@ -40,12 +43,8 @@ void PickingBatchRenderer::GenerateBatches()
 		currentSprite++;
 	}
 
-	glBindBuffer( GL_ARRAY_BUFFER, GetVBO() );
-
-	glBufferData( GL_ARRAY_BUFFER, vertices.size() * sizeof( PickingVertex ), nullptr, GL_DYNAMIC_DRAW );
-	glBufferSubData( GL_ARRAY_BUFFER, 0, vertices.size() * sizeof( PickingVertex ), vertices.data() );
-
-	glBindBuffer( GL_ARRAY_BUFFER, 0 );
+	glNamedBufferData( GetVBO(), vertices.size() * sizeof( PickingVertex ), nullptr, GL_DYNAMIC_DRAW );
+	glNamedBufferSubData( GetVBO(), 0, vertices.size() * sizeof( PickingVertex ), vertices.data() );
 }
 
 PickingBatchRenderer::PickingBatchRenderer()

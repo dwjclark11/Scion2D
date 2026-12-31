@@ -28,7 +28,7 @@ class Shader
 	void SetUniformVec3( const std::string& name, const glm::vec3& value );
 
 	void SetUniformVec4( const std::string& name, float x, float y, float z, float w );
-	void SetUniformVec4( const std::string& name, const glm::vec3& value );
+	void SetUniformVec4( const std::string& name, const glm::vec4& value );
 
 	void SetUniformMat2( const std::string& name, const glm::mat2& mat );
 	void SetUniformMat3( const std::string& name, const glm::mat3& mat );
@@ -44,7 +44,7 @@ class Shader
 	static void CreateLuaBind( sol::state& lua );
 
   private:
-	GLuint GetUniformLocation( const std::string& uniformName );
+	GLint GetUniformLocation( const std::string& uniformName );
 
   private:
 	GLuint m_ShaderProgramID;
@@ -52,6 +52,6 @@ class Shader
 	std::string m_sFragmentPath;
 	bool m_bEngineShader;
 
-	std::unordered_map<std::string, GLuint> m_UniformLocationMap;
+	std::unordered_map<std::string, GLint> m_UniformLocationMap;
 };
 } // namespace Scion::Rendering

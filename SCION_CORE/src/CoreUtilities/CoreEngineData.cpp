@@ -51,6 +51,9 @@ CoreEngineData::CoreEngineData()
 	, m_bPhysicsPaused{ false }
 	, m_bRenderColliders{ false }
 	, m_bRenderAnimations{ false }
+	, m_bLightingEnabled{ false }
+	, m_bNormalMapsEnabled{ false }
+	, m_MaxLights{ LIGHTING_DEFAULT_MAX_LIGHTS }
 {
 	m_ScaledWidth = m_WindowWidth / METERS_TO_PIXELS;
 	m_ScaledHeight = m_WindowHeight / METERS_TO_PIXELS;
@@ -72,6 +75,10 @@ void CoreEngineData::ResetProjectSettings()
 	m_Gravity = 9.8f;
 	m_VelocityIterations = 10;
 	m_PositionIterations = 8;
+
+	m_bLightingEnabled = false;
+	m_bNormalMapsEnabled = false;
+	m_MaxLights = LIGHTING_DEFAULT_MAX_LIGHTS;
 
 	SetWindowWidth( ScreenLimits::DEFAULT_WINDOW_WIDTH );
 	SetWindowHeight( ScreenLimits::DEFAULT_WINDOW_HEIGHT );
@@ -170,6 +177,7 @@ void CoreEngineData::RegisterMetaFunctions()
 	Entity::RegisterMetaComponent<SpriteComponent>( "Rendering", 1 );
 	Entity::RegisterMetaComponent<AnimationComponent>( "Rendering", 2 );
 	Entity::RegisterMetaComponent<TextComponent>( "Rendering", 3 );
+	Entity::RegisterMetaComponent<LightComponent>( "Rendering", 4 );
 
 	// Physics Components
 	Entity::RegisterMetaComponent<BoxColliderComponent>( "Physics", 1 );
@@ -191,6 +199,7 @@ void CoreEngineData::RegisterMetaFunctions()
 	Registry::RegisterMetaComponent<CircleColliderComponent>();
 	Registry::RegisterMetaComponent<PhysicsComponent>();
 	Registry::RegisterMetaComponent<TextComponent>();
+	Registry::RegisterMetaComponent<LightComponent>();
 	Registry::RegisterMetaComponent<RigidBodyComponent>();
 	Registry::RegisterMetaComponent<TileComponent>();
 	Registry::RegisterMetaComponent<Relationship>();

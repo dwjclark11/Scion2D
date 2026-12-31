@@ -1,5 +1,6 @@
 #pragma once
 #include "Core/CoreUtilities/SpriteLayers.h"
+#include "Core/ECS/Components/LightLimits.h"
 
 namespace fs = std::filesystem;
 
@@ -275,6 +276,10 @@ struct GameConfig
 	int32_t velocityIterations{ 8 };
 	float gravity{ 9.8f };
 
+	bool bLightingEnabled{ false };
+	bool bNormalMapsEnabled{ false };
+	int maxLights{ LIGHTING_DEFAULT_MAX_LIGHTS };
+
 	bool bPackageAssets{ false };
 
 	AudioConfigInfo audioConfig{};
@@ -296,6 +301,10 @@ struct GameConfig
 		positionIterations = 8;
 		velocityIterations = 8;
 		gravity = 9.8f;
+
+		bLightingEnabled = false;
+		bNormalMapsEnabled = false;
+		maxLights = LIGHTING_DEFAULT_MAX_LIGHTS;
 
 		audioConfig = {};
 

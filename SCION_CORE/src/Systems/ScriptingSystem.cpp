@@ -436,6 +436,7 @@ void ScriptingSystem::RegisterLuaBindings( sol::state& lua, Scion::Core::ECS::Re
 	BoxColliderComponent::CreateLuaBoxColliderBind( lua );
 	CircleColliderComponent::CreateLuaCircleColliderBind( lua );
 	TextComponent::CreateLuaTextBindings( lua );
+	LightComponent::CreateLuaLightBind( lua );
 	RigidBodyComponent::CreateRigidBodyBind( lua );
 	UIComponent::CreateLuaBind( lua );
 
@@ -541,6 +542,10 @@ void ScriptingSystem::RegisterLuaFunctions( sol::state& lua, Scion::Core::ECS::R
 	lua.set_function( "S2D_DisableAnimationRendering", [ & ] { engine.DisableAnimationRender(); } );
 	lua.set_function( "S2D_EnableAnimationRendering", [ & ] { engine.EnableAnimationRender(); } );
 	lua.set_function( "S2D_AnimationRenderingEnabled", [ & ] { return engine.AnimationRenderEnabled(); } );
+
+	// Lighting settings are read only here. Lights are changed through the lighting system.
+	lua.set_function( "S2D_IsLightingEnabled", [ & ] { return engine.IsLightingEnabled(); } );
+	lua.set_function( "S2D_GetMaxLights", [ & ] { return engine.GetMaxLights(); } );
 
 	lua.set_function( "S2D_GetProjecPath", [ & ] { return engine.GetProjectPath(); } );
 

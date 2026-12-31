@@ -20,4 +20,4 @@ SDL3 window and input management for Scion2D.
 - `GPButtons.h` -- `EGPButton` enum for gamepad buttons.
 
 ## Dependencies
-`SDL3`, `OpenGL 4.6` (context creation), `SCION_LOGGER`
+`SDL3`, `OpenGL 4.5` (context creation), `SCION_LOGGER`

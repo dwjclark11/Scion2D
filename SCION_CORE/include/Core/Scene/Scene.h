@@ -54,6 +54,11 @@ class Scene
 	inline const std::string& GetDefaultMusicName() const { return m_sDefaultMusic; }
 	inline void SetDefaultMusic( const std::string& sDefaultMusic ) { m_sDefaultMusic = sDefaultMusic; }
 
+	/* The light level of the whole scene. White leaves the scene as it is drawn without lighting. */
+	inline const glm::vec3& GetAmbientColor() const { return m_AmbientColor; }
+	/* Each channel is clamped to 0 to 16. */
+	void SetAmbientColor( const glm::vec3& ambient );
+
 	inline Canvas& GetCanvas() { return m_Canvas; }
 	inline Scion::Core::ECS::Registry& GetRegistry() { return m_Registry; }
 	inline Scion::Core::ECS::Registry* GetRegistryPtr() { return &m_Registry; }
@@ -88,6 +93,8 @@ class Scene
 	std::string m_sSceneDataPath;
 	/* The default music to play for the scene. */
 	std::string m_sDefaultMusic;
+	/* Ambient light of the scene. Saved in the scene data. */
+	glm::vec3 m_AmbientColor{ 1.f };
 	/* Has this scene been loaded in the editor. */
 	bool m_bSceneLoaded;
 	/* All scenes will have a default player start. This flag will control it's use. */

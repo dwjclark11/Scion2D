@@ -30,14 +30,17 @@ class SpriteBatchRenderer : public Batcher<Batch, SpriteGlyph>
 	 * @param GLuint textureID is the OpenGL texture ID
 	 * @param glm::mat4 model is the model matrix to apply transformations to the sprites verticies
 	 * @param Color is the color the sprite is changed to.
+	 * @param GLuint normalTextureID is the normal map texture, bound to unit 1. Leave it 0 when the shader reads
+	 * no normals, unit 1 is then not touched.
 	 */
 	void AddSprite( const glm::vec4& spriteRect, const glm::vec4 uvRect, GLuint textureID, int layer = 0,
 					glm::mat4 model = glm::mat4{ 1.f },
-					const Color& color = Color{ .r = 255, .g = 255, .b = 255, .a = 255 } );
+					const Color& color = Color{ .r = 255, .g = 255, .b = 255, .a = 255 }, GLuint normalTextureID = 0 );
 
 	void AddSpriteIso( const glm::vec4& spriteRect, const glm::vec4 uvRect, GLuint textureID, int cellX, int cellY,
 					   int layer = 0, glm::mat4 model = glm::mat4{ 1.f },
-					   const Color& color = Color{ .r = 255, .g = 255, .b = 255, .a = 255 } );
+					   const Color& color = Color{ .r = 255, .g = 255, .b = 255, .a = 255 },
+					   GLuint normalTextureID = 0 );
 
   private: // Functions
 	void Initialize();

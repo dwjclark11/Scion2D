@@ -17,6 +17,8 @@ class SpriteBatchRenderer;
 class TextBatchRenderer;
 class PostProcessPipeline;
 class Framebuffer;
+class UniformBufferManager;
+class Camera2D;
 
 class Renderer
 {
@@ -70,8 +72,12 @@ class Renderer
 	void DrawText2D( const Text& text );
 
 	// Draws every queued line, rect and circle with one shader and one batch
-	void DrawShapes( class Shader& shader, class Camera2D& camera );
-	void DrawAllText( class Shader& shader, class Camera2D& camera );
+	void DrawShapes( class Shader& shader, Camera2D& camera );
+	void DrawAllText( class Shader& shader, Camera2D& camera );
+
+	// Uploads the camera to the shared camera uniform block. Call before drawing with any engine shader.
+	void SetCamera( const Camera2D& camera );
+	[[nodiscard]] UniformBufferManager& GetUniformBuffers() { return *m_pUniformBuffers; }
 
 	void ClearPrimitives();
 
@@ -101,6 +107,7 @@ class Renderer
 	std::unique_ptr<ShapeRenderer> m_pShapeBatch;
 	std::unique_ptr<SpriteBatchRenderer> m_pSpriteBatch;
 	std::unique_ptr<TextBatchRenderer> m_pTextBatch;
+	std::unique_ptr<UniformBufferManager> m_pUniformBuffers;
 
 	std::unordered_map<std::string, std::unique_ptr<Framebuffer>> m_mapFramebuffers;
 

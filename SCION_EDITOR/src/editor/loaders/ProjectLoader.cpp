@@ -158,6 +158,12 @@ bool ProjectLoader::CreateNewProject( const std::string& sProjectName, const std
 		return false;
 	}
 
+	// New projects start with lighting on, in memory as well as in the file written below.
+	auto& coreGlobals = CORE_GLOBALS();
+	coreGlobals.SetLightingEnabled( true );
+	coreGlobals.SetNormalMapsEnabled( false );
+	coreGlobals.SetMaxLights( Scion::Core::LIGHTING_DEFAULT_MAX_LIGHTS );
+
 	return CreateProjectFile( sProjectName, gameFilepath.string() );
 }
 
@@ -573,6 +579,11 @@ bool ProjectLoader::LoadProject( const std::string& sFilepath )
 		coreGlobals.SetPositionIterations( physics[ "positionIterations" ].GetInt() );
 	}
 
+	// Projects saved before lighting existed have no graphics object. Lighting stays off for them.
+	coreGlobals.SetLightingEnabled(false);
+	coreGlobals.SetNormalMapsEnabled(false);
+	coreGlobals.SetMaxLights(Scion::Core::LIGHTING_DEFAULT_MAX_LIGHTS);
+
 	// Projects saved before window settings existed keep the default window
 	coreGlobals.SetWindowWidth( Scion::Core::ScreenLimits::DEFAULT_WINDOW_WIDTH );
 	coreGlobals.SetWindowHeight( Scion::Core::ScreenLimits::DEFAULT_WINDOW_HEIGHT );
@@ -582,6 +593,20 @@ bool ProjectLoader::LoadProject( const std::string& sFilepath )
 	if ( projectData.HasMember( "graphics" ) && projectData[ "graphics" ].IsObject() )
 	{
 		const rapidjson::Value& graphics = projectData[ "graphics" ];
+		if (graphics.HasMember("lightingEnabled") && graphics["lightingEnabled"].IsBool())
+		{
+			coreGlobals.SetLightingEnabled(graphics["lightingEnabled"].GetBool());
+		}
+
+		if (graphics.HasMember("normalMapsEnabled") && graphics["normalMapsEnabled"].IsBool())
+		{
+			coreGlobals.SetNormalMapsEnabled(graphics["normalMapsEnabled"].GetBool());
+		}
+
+		if (graphics.HasMember("maxLights") && graphics["maxLights"].IsInt())
+		{
+			coreGlobals.SetMaxLights(graphics["maxLights"].GetInt());
+		}
 
 		if ( graphics.HasMember( "windowWidth" ) && graphics[ "windowWidth" ].IsInt() )
 		{
@@ -824,6 +849,9 @@ bool ProjectLoader::SaveLoadedProject( const Scion::Core::ProjectInfo& projectIn
 		.AddKeyValuePair( "windowHeight", coreGlobals.WindowHeight() )
 		.AddKeyValuePair( "windowMode", std::string{ Scion::Core::WindowModeToString( coreGlobals.GetWindowMode() ) } )
 		.AddKeyValuePair( "windowResizable", coreGlobals.IsWindowResizable() )
+		.AddKeyValuePair("lightingEnabled", coreGlobals.IsLightingEnabled())
+		.AddKeyValuePair("maxLights", coreGlobals.GetMaxLights())
+		.AddKeyValuePair("normalMapsEnabled", coreGlobals.AreNormalMapsEnabled())
 		.EndObject(); // Graphics
 
 	const auto& audioConfig = projectInfo.GetAudioConfig();
@@ -934,6 +962,9 @@ bool ProjectLoader::CreateProjectFile( const std::string& sProjectName, const st
 		.AddKeyValuePair( "windowMode",
 						  std::string{ Scion::Core::WindowModeToString( Scion::Core::EWindowMode::Windowed ) } )
 		.AddKeyValuePair( "windowResizable", false )
+		.AddKeyValuePair("lightingEnabled", true)
+		.AddKeyValuePair("maxLights", Scion::Core::LIGHTING_DEFAULT_MAX_LIGHTS)
+		.AddKeyValuePair("normalMapsEnabled", false)
 		.EndObject();		  // Graphics
 	pSerializer->EndObject(); // Project Data
 

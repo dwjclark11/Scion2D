@@ -14,21 +14,20 @@ void SpriteBatchRenderer::Initialize()
 void SpriteBatchRenderer::GenerateBatches()
 {
 	std::vector<Vertex> vertices;
-	vertices.resize( (m_Glyphs.size() > MAX_SPRITES ? MAX_SPRITES : m_Glyphs.size()) * NUM_SPRITE_VERTICES );
+	vertices.resize( ( m_Glyphs.size() > MAX_SPRITES ? MAX_SPRITES : m_Glyphs.size() ) * NUM_SPRITE_VERTICES );
 
 	GLuint prevTextureID{ 0 };
+	GLuint prevNormalID{ 0 };
 
 	for ( const auto& sprite : m_Glyphs )
 	{
-		if ( m_CurrentObject == 0 )
+		if ( m_CurrentObject == 0 ||
+			 !SameSpriteBatch( sprite->textureID, sprite->normalID, prevTextureID, prevNormalID ) )
 		{
-			m_Batches.emplace_back( std::make_unique<Batch>(
-				Batch{ .numIndices = NUM_SPRITE_INDICES, .offset = m_Offset, .textureID = sprite->textureID } ) );
-		}
-		else if ( sprite->textureID != prevTextureID )
-		{
-			m_Batches.emplace_back( std::make_unique<Batch>(
-				Batch{ .numIndices = NUM_SPRITE_INDICES, .offset = m_Offset, .textureID = sprite->textureID } ) );
+			m_Batches.emplace_back( std::make_unique<Batch>( Batch{ .numIndices = NUM_SPRITE_INDICES,
+																	.offset = m_Offset,
+																	.textureID = sprite->textureID,
+																	.normalID = sprite->normalID } ) );
 		}
 		else
 		{
@@ -41,10 +40,11 @@ void SpriteBatchRenderer::GenerateBatches()
 		vertices[ m_CurrentVertex++ ] = sprite->bottomLeft;
 
 		prevTextureID = sprite->textureID;
+		prevNormalID = sprite->normalID;
 		m_Offset += NUM_SPRITE_INDICES;
 		m_CurrentObject++;
 
-		if (m_CurrentObject == MAX_SPRITES)
+		if ( m_CurrentObject == MAX_SPRITES )
 		{
 			Flush( vertices );
 		}
@@ -53,12 +53,8 @@ void SpriteBatchRenderer::GenerateBatches()
 	// Buffer remaining data
 	if ( !vertices.empty() && !m_Batches.empty() )
 	{
-		glBindBuffer( GL_ARRAY_BUFFER, GetVBO() );
-
-		glBufferData( GL_ARRAY_BUFFER, vertices.size() * sizeof( Vertex ), nullptr, GL_DYNAMIC_DRAW );
-		glBufferSubData( GL_ARRAY_BUFFER, 0, vertices.size() * sizeof( Vertex ), vertices.data() );
-
-		glBindBuffer( GL_ARRAY_BUFFER, 0 );
+		glNamedBufferData( GetVBO(), vertices.size() * sizeof( Vertex ), nullptr, GL_DYNAMIC_DRAW );
+		glNamedBufferSubData( GetVBO(), 0, vertices.size() * sizeof( Vertex ), vertices.data() );
 	}
 }
 
@@ -95,9 +91,18 @@ void SpriteBatchRenderer::Render()
 
 	EnableVAO();
 
+	GLuint boundNormalID{ 0 };
+
 	for ( const auto& batch : m_Batches )
 	{
 		glBindTextureUnit( 0, batch->textureID );
+
+		if ( batch->normalID != 0 && batch->normalID != boundNormalID )
+		{
+			glBindTextureUnit( 1, batch->normalID );
+			boundNormalID = batch->normalID;
+		}
+
 		glDrawElements( GL_TRIANGLES, batch->numIndices, GL_UNSIGNED_INT, (void*)( sizeof( GLuint ) * batch->offset ) );
 	}
 
@@ -105,7 +110,7 @@ void SpriteBatchRenderer::Render()
 }
 
 void SpriteBatchRenderer::AddSprite( const glm::vec4& spriteRect, const glm::vec4 uvRect, GLuint textureID, int layer,
-									 glm::mat4 model, const Color& color )
+									 glm::mat4 model, const Color& color, GLuint normalTextureID )
 {
 	// clang-format off
 	m_Glyphs.emplace_back(
@@ -132,7 +137,8 @@ void SpriteBatchRenderer::AddSprite( const glm::vec4& spriteRect, const glm::vec
 					.color = color
 				},
 				.layer = layer,
-				.textureID = textureID
+				.textureID = textureID,
+				.normalID = normalTextureID
 			}
 		)
 	);
@@ -140,7 +146,8 @@ void SpriteBatchRenderer::AddSprite( const glm::vec4& spriteRect, const glm::vec
 }
 
 void SpriteBatchRenderer::AddSpriteIso( const glm::vec4& spriteRect, const glm::vec4 uvRect, GLuint textureID,
-										int cellX, int cellY, int layer, glm::mat4 model, const Color& color )
+										int cellX, int cellY, int layer, glm::mat4 model, const Color& color,
+										GLuint normalTextureID )
 {
 	// clang-format off
 	m_Glyphs.emplace_back(
@@ -167,7 +174,8 @@ void SpriteBatchRenderer::AddSpriteIso( const glm::vec4& spriteRect, const glm::
 					.color = color
 				},
 				.layer = cellY + cellX + static_cast<int>( layer * spriteRect.w ),
-				.textureID = textureID
+				.textureID = textureID,
+				.normalID = normalTextureID
 			}
 		)
 	);

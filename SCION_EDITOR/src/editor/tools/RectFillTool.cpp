@@ -2,6 +2,7 @@
 #include "Rendering/Core/RectBatchRenderer.h"
 #include "Rendering/Core/BatchRenderer.h"
 #include "Rendering/Core/Camera2D.h"
+#include "Rendering/Core/Renderer.h"
 #include "Rendering/Essentials/Primitives.h"
 #include "Core/ECS/MainRegistry.h"
 #include "Core/Resources/AssetManager.h"
@@ -203,8 +204,7 @@ void RectFillTool::Draw()
 		return;
 
 	pShader->Enable();
-	auto camMat = m_pCamera->GetCameraMatrix();
-	pShader->SetUniformMat4( "uProjection", camMat );
+	MAIN_REGISTRY().GetRenderer().SetCamera( *m_pCamera );
 	DrawMouseSprite();
 
 	bool bLeftMousePressed{ MouseBtnPressed( EMouseButton::LEFT ) };

@@ -2,6 +2,7 @@
 #include <glad/glad.h>
 
 #include <Rendering/Utils/OpenGLDebugger.h>
+#include <Rendering/Utils/GLContextInfo.h>
 #include <Rendering/Core/Renderer.h>
 #include <Rendering/Essentials/PickingTexture.h>
 #include "Rendering/Essentials/Texture.h"
@@ -16,6 +17,7 @@
 #include <Core/Scripting/InputManager.h>
 #include <Core/CoreUtilities/EngineShaders.h>
 #include <Core/Systems/RenderPickingSystem.h>
+#include <Core/Systems/SpriteNormals.h>
 
 #include <Windowing/Inputs/Keyboard.h>
 #include <Windowing/Inputs/Mouse.h>
@@ -102,8 +104,8 @@ bool Application::Initialize()
 	}
 
 	// Set the OpenGL attributes
-	SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, 4 );
-	SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, 5 );
+	SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, Scion::Rendering::SCION_GL_VERSION_MAJOR );
+	SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, Scion::Rendering::SCION_GL_VERSION_MINOR );
 	SDL_GL_SetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE );
 
 	// Set the number of bits per channel
@@ -149,6 +151,15 @@ bool Application::Initialize()
 	// Create the openGL context
 	m_pWindow->SetGLContext( SDL_GL_CreateContext( m_pWindow->GetWindow().get() ) );
 
+	if ( !m_pWindow->GetGLContext() )
+	{
+		std::string error = SDL_GetError();
+		SCION_ERROR( "Failed to create OpenGL context: {0}", error );
+		SDL_ShowSimpleMessageBox(
+			SDL_MESSAGEBOX_ERROR, "Scion2D", Scion::Rendering::GLContextCreationErrorMessage().c_str(), nullptr );
+		return false;
+	}
+
 	// Initialize Glad
 	if ( !gladLoadGLLoader( (GLADloadproc)SDL_GL_GetProcAddress ) )
 	{
@@ -156,11 +167,14 @@ bool Application::Initialize()
 		return 1;
 	}
 
-	if ( !m_pWindow->GetGLContext() )
 	{
-		std::string error = SDL_GetError();
-		SCION_ERROR( "Failed to create OpenGL context: {0}", error );
-		return false;
+		std::string sGLError;
+		if ( !Scion::Rendering::ValidateGLContext( sGLError ) )
+		{
+			SCION_ERROR( "{0}", sGLError );
+			SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "Scion2D", sGLError.c_str(), nullptr );
+			return false;
+		}
 	}
 
 	if ( !SDL_GL_MakeCurrent( m_pWindow->GetWindow().get(), m_pWindow->GetGLContext() ) )
@@ -277,6 +291,22 @@ bool Application::LoadShaders()
 	{
 		SCION_ERROR( "Failed to add the basic shader to the asset manager" );
 		return false;
+	}
+
+	// The same shader with USE_NORMALS, it is only drawn with while normal maps are on. Not fatal, normal maps
+	// are then not available.
+	if ( !assetManager.AddShaderFromMemory(
+			 Scion::Core::Systems::SPRITE_NORMALS_SHADER_NAME,
+			 Scion::Core::Shaders::basicShaderVert,
+			 Scion::Core::Shaders::WithDefine( Scion::Core::Shaders::basicShaderFrag, "USE_NORMALS" ).c_str() ) )
+	{
+		SCION_ERROR(
+			"Failed to add the normal map sprite shader to the asset manager. Normal maps are not available." );
+	}
+
+	if ( !assetManager.AddDefaultNormalTexture() )
+	{
+		SCION_ERROR( "Failed to create the default normal texture. Normal maps are not available." );
 	}
 
 	if ( !assetManager.AddShaderFromMemory(
@@ -889,6 +919,7 @@ void Application::RegisterEditorMetaFunctions()
 	DrawComponentsUtil::RegisterUIComponent<Scion::Core::ECS::AnimationComponent>();
 	DrawComponentsUtil::RegisterUIComponent<Scion::Core::ECS::PhysicsComponent>();
 	DrawComponentsUtil::RegisterUIComponent<Scion::Core::ECS::TextComponent>();
+	DrawComponentsUtil::RegisterUIComponent<Scion::Core::ECS::LightComponent>();
 	DrawComponentsUtil::RegisterUIComponent<Scion::Core::ECS::RigidBodyComponent>();
 	DrawComponentsUtil::RegisterUIComponent<Scion::Core::ECS::BoxColliderComponent>();
 	DrawComponentsUtil::RegisterUIComponent<Scion::Core::ECS::CircleColliderComponent>();

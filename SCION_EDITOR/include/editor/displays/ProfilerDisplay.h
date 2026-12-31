@@ -2,6 +2,7 @@
 #include "IDisplay.h"
 #include "Core/Profiling/ProfileCollector.h"
 #include <imgui.h>
+#include <cstdint>
 
 namespace Scion::Editor
 {
@@ -21,6 +22,8 @@ class ProfilerDisplay : public IDisplay
 	// -- Sub-panels
 	void DrawFrameGraph();
 	void DrawStatsTable( const std::vector<Scion::Core::ZoneStat>& stats );
+	void DrawLightingTab();
+	static void SetGpuTiming( bool bEnabled );
 
 	// -- Helpers
 	static ImVec4 FrameTimeColor( float ms );
@@ -35,6 +38,11 @@ class ProfilerDisplay : public IDisplay
 	// Cache stats so we don't recompute every frame
 	std::vector<Scion::Core::ZoneStat> m_CachedStats{};
 	int m_LastStatsFrame{ -1 };
+
+	// Lighting tab. GPU timing only runs while the tab is showing.
+	bool m_bMeasureGpu{ false };
+	std::uint64_t m_LastEditFrames{ 0 };
+	std::uint64_t m_LastPlayFrames{ 0 };
 };
 
 } // namespace Scion::Editor

@@ -5,6 +5,7 @@
 #include "Core/CoreUtilities/CoreEngineData.h"
 #include "Core/CoreUtilities/CoreUtilities.h"
 #include "Core/CoreUtilities/EngineShaders.h"
+#include "Core/CoreUtilities/FramePacer.h"
 #include "Core/Resources/AssetManager.h"
 #include "Core/Events/EventDispatcher.h"
 #include "Core/Events/EngineEventTypes.h"
@@ -18,6 +19,7 @@
 #include "Core/Systems/PhysicsSystem.h"
 #include "Core/Systems/ScriptingSystem.h"
 #include "Core/Systems/RenderSystem.h"
+#include "Core/Systems/SpriteNormals.h"
 #include "Core/Systems/RenderUISystem.h"
 #include "Core/Systems/RenderShapeSystem.h"
 
@@ -36,6 +38,7 @@
 #include "Windowing/Inputs/Gamepad.h"
 #include "Rendering/Core/Camera2D.h"
 #include "Rendering/Core/Renderer.h"
+#include "Rendering/Utils/GLContextInfo.h"
 
 #include "Core/Loaders/TilemapLoader.h"
 #include "Core/CoreUtilities/ProjectInfo.h"
@@ -101,8 +104,8 @@ void RuntimeApp::Initialize()
 	}
 
 	// Set the OpenGL attributes
-	SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, 4 );
-	SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, 5 );
+	SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, Scion::Rendering::SCION_GL_VERSION_MAJOR );
+	SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, Scion::Rendering::SCION_GL_VERSION_MINOR );
 	SDL_GL_SetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE );
 
 	// Set the number of bits per channel
@@ -149,16 +152,27 @@ void RuntimeApp::Initialize()
 	// Create the openGL context
 	m_pWindow->SetGLContext( SDL_GL_CreateContext( m_pWindow->GetWindow().get() ) );
 
+	if ( !m_pWindow->GetGLContext() )
+	{
+		std::string error = SDL_GetError();
+		SDL_ShowSimpleMessageBox(
+			SDL_MESSAGEBOX_ERROR, "Scion2D", Scion::Rendering::GLContextCreationErrorMessage().c_str(), nullptr );
+		throw std::runtime_error( fmt::format( "Failed to create OpenGL context: {}", error ) );
+	}
+
 	// Initialize Glad
 	if ( !gladLoadGLLoader( (GLADloadproc)SDL_GL_GetProcAddress ) )
 	{
 		throw std::runtime_error( "Failed to initialize GLAD" );
 	}
 
-	if ( !m_pWindow->GetGLContext() )
 	{
-		std::string error = SDL_GetError();
-		throw std::runtime_error( fmt::format( "Failed to create OpenGL context: {}", error ) );
+		std::string sGLError;
+		if ( !Scion::Rendering::ValidateGLContext( sGLError ) )
+		{
+			SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "Scion2D", sGLError.c_str(), nullptr );
+			throw std::runtime_error( sGLError );
+		}
 	}
 
 	if ( !SDL_GL_MakeCurrent( m_pWindow->GetWindow().get(), m_pWindow->GetGLContext() ) )
@@ -235,6 +249,7 @@ void RuntimeApp::Initialize()
 	}
 
 	pSceneManagerData->sSceneName = m_pGameConfig->sStartupScene;
+	pSceneManagerData->ambient = Scion::Core::ReadSceneAmbient( *lua, m_pGameConfig->sStartupScene );
 
 	if ( !mainScript->init.valid() )
 	{
@@ -259,6 +274,22 @@ bool RuntimeApp::LoadShaders()
 	{
 		SCION_ERROR( "Failed to add the basic shader to the asset manager" );
 		return false;
+	}
+
+	// The same shader with USE_NORMALS, it is only drawn with while normal maps are on. Not fatal, normal maps
+	// are then not available.
+	if ( !assetManager.AddShaderFromMemory(
+			 Scion::Core::Systems::SPRITE_NORMALS_SHADER_NAME,
+			 Scion::Core::Shaders::basicShaderVert,
+			 Scion::Core::Shaders::WithDefine( Scion::Core::Shaders::basicShaderFrag, "USE_NORMALS" ).c_str() ) )
+	{
+		SCION_ERROR(
+			"Failed to add the normal map sprite shader to the asset manager. Normal maps are not available." );
+	}
+
+	if ( !assetManager.AddDefaultNormalTexture() )
+	{
+		SCION_ERROR( "Failed to create the default normal texture. Normal maps are not available." );
 	}
 
 	if ( !assetManager.AddShaderFromMemory(
@@ -349,6 +380,24 @@ bool RuntimeApp::LoadConfig( sol::state& lua )
 		coreGlobals.SetVelocityIterations( velocityIterations );
 		coreGlobals.SetGravity( gravity );
 	}
+
+	// A missing table means a game packaged before lighting existed: lighting off.
+	m_pGameConfig->bLightingEnabled = false;
+	m_pGameConfig->bNormalMapsEnabled = false;
+	m_pGameConfig->maxLights = Scion::Core::LIGHTING_DEFAULT_MAX_LIGHTS;
+
+	sol::optional<sol::table> maybeGraphics = ( *maybeConfig )[ "GraphicsParams" ];
+	if ( maybeGraphics )
+	{
+		m_pGameConfig->bLightingEnabled = ( *maybeGraphics )[ "lightingEnabled" ].get_or( false );
+		m_pGameConfig->bNormalMapsEnabled = ( *maybeGraphics )[ "normalMapsEnabled" ].get_or( false );
+		m_pGameConfig->maxLights = Scion::Core::ClampMaxLights(
+			( *maybeGraphics )[ "maxLights" ].get_or( Scion::Core::LIGHTING_DEFAULT_MAX_LIGHTS ) );
+	}
+
+	coreGlobals.SetLightingEnabled( m_pGameConfig->bLightingEnabled );
+	coreGlobals.SetNormalMapsEnabled( m_pGameConfig->bNormalMapsEnabled );
+	coreGlobals.SetMaxLights( m_pGameConfig->maxLights );
 
 	// TODO: Flags, etc
 
@@ -653,14 +702,9 @@ void RuntimeApp::Update()
 	auto& mainRegistry = MAIN_REGISTRY();
 	auto* registry = mainRegistry.GetRegistry();
 
-	double dt = coreGlobals.GetDeltaTime();
+	static Scion::Core::FramePacer framePacer{ Scion::Core::TARGET_FRAME_TIME };
+	framePacer.Wait();
 	coreGlobals.UpdateDeltaTime();
-
-	// Clamp delta time to the target frame rate
-	if ( dt < Scion::Core::TARGET_FRAME_TIME )
-	{
-		std::this_thread::sleep_for( std::chrono::duration<double>( Scion::Core::TARGET_FRAME_TIME - dt ) );
-	}
 
 	auto& scriptSystem = mainRegistry.GetContext<std::unique_ptr<ScriptingSystem>>();
 	scriptSystem->Update( *registry );
@@ -727,7 +771,8 @@ void RuntimeApp::Render()
 	auto* registry = mainRegistry.GetRegistry();
 
 	int w, h;
-	SDL_GetWindowSize( m_pWindow->GetWindow().get(), &w, &h );
+	// Pixels, not window units, the two differ on scaled displays
+	SDL_GetWindowSizeInPixels( m_pWindow->GetWindow().get(), &w, &h );
 
 	renderer.SetViewport( 0, 0, w, h );
 	renderer.SetClearColor( 0.0f, 0.0f, 0.0f, 1.f );

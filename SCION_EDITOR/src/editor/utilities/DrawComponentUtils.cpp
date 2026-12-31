@@ -3,6 +3,7 @@
 #include "Core/Resources/AssetManager.h"
 #include "Core/CoreUtilities/CoreUtilities.h"
 #include "Core/CoreUtilities/ProjectInfo.h"
+#include "Core/CoreUtilities/CoreEngineData.h"
 #include "Core/Events/EventDispatcher.h"
 #include "ScionUtilities/ScionUtilities.h"
 #include "Rendering/Essentials/Texture.h"
@@ -576,6 +577,112 @@ void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::RigidBodyComponen
 	ImGui::PopID();
 }
 
+void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::LightComponent& light )
+{
+	using namespace Scion::Core::ECS::LightLimits;
+
+	ImGui::SeparatorText( "Light Component" );
+	ImGui::PushID( entt::type_hash<LightComponent>::value() );
+	if ( ImGui::TreeNodeEx( "", ImGuiTreeNodeFlags_DefaultOpen ) )
+	{
+		if ( !CORE_GLOBALS().IsLightingEnabled() )
+		{
+			ImGui::TextColored( ImVec4{ 1.f, 0.7f, 0.2f, 1.f },
+								"Enable Lighting is off in Project Settings > Graphics." );
+			ImGui::TextDisabled( "The light is saved but nothing is lit." );
+		}
+
+		ImGui::PushItemWidth( 120.f );
+
+		ImGui::InlineLabel( "enabled" );
+		ImGui::ItemToolTip( "A light that is not enabled is skipped." );
+		ImGui::Checkbox( "##enabled", &light.bEnabled );
+
+		ImGui::InlineLabel( "type" );
+		ImGui::ItemToolTip( "A point light shines in every direction. A spot light shines in a cone." );
+		const char* sTypeNames[] = { "Point", "Spot" };
+		int nType = static_cast<int>( light.eType );
+		if ( ImGui::Combo( "##type", &nType, sTypeNames, 2 ) )
+			light.eType = nType == 1 ? ELightType::Spot : ELightType::Point;
+
+		ImGui::InlineLabel( "color" );
+		ImGui::ItemToolTip( "The color of the light." );
+		if ( ImGui::ColorEdit3( "##color", &light.color.x, IMGUI_COLOR_PICKER_FLAGS ) )
+			light.Sanitize();
+
+		ImGui::InlineLabel( "intensity" );
+		ImGui::ItemToolTip( "How bright the light is. This is clamped to [{} : {}]", MIN_INTENSITY, MAX_INTENSITY );
+		if ( ImGui::InputFloat( "##intensity", &light.intensity, 0.1f, 1.f, "%.2f" ) )
+			light.Sanitize();
+
+		ImGui::InlineLabel( "radius" );
+		ImGui::ItemToolTip( "How far the light reaches. This is clamped to (0 : {}]", MAX_RADIUS );
+		if ( ImGui::InputFloat( "##radius", &light.radius, 4.f, 16.f, "%.1f" ) )
+			light.Sanitize();
+
+		ImGui::InlineLabel( "falloff" );
+		ImGui::ItemToolTip(
+			"How fast the light fades with distance. This is clamped to [{} : {}]", MIN_FALLOFF, MAX_FALLOFF );
+		if ( ImGui::InputFloat( "##falloff", &light.falloff, 0.1f, 0.5f, "%.2f" ) )
+			light.Sanitize();
+
+		ImGui::InlineLabel( "offset" );
+		ImGui::ItemToolTip( "The offset of the light from the owner. It is multiplied by the transform scale." );
+		ImGui::ColoredLabel( "x", LABEL_SINGLE_SIZE, LABEL_RED );
+		ImGui::SameLine();
+		if ( ImGui::InputFloat( "##offset_x", &light.offset.x, 1.f, 4.f ) )
+			light.Sanitize();
+
+		ImGui::SameLine();
+		ImGui::ColoredLabel( "y", LABEL_SINGLE_SIZE, LABEL_GREEN );
+		ImGui::SameLine();
+		if ( ImGui::InputFloat( "##offset_y", &light.offset.y, 1.f, 4.f ) )
+			light.Sanitize();
+
+		// The height only matters to normal maps, so it is hidden while they are off. The value is kept.
+		if ( CORE_GLOBALS().AreNormalMapsEnabled() )
+		{
+			ImGui::InlineLabel( "height" );
+			ImGui::ItemToolTip( "The height of the light above the surface, in world units. A low light makes normal "
+								"maps stand out, a high one lights them flatter. 0 ignores normal maps. This is "
+								"clamped to [{} : {}]",
+								MIN_HEIGHT,
+								MAX_HEIGHT );
+			if ( ImGui::InputFloat( "##height", &light.height, 1.f, 8.f, "%.1f" ) )
+				light.Sanitize();
+		}
+
+		if ( light.eType == ELightType::Spot )
+		{
+			ImGui::InlineLabel( "direction" );
+			ImGui::ItemToolTip( "The direction of the cone in degrees." );
+			if ( ImGui::InputFloat( "##direction", &light.direction, 1.f, 15.f, "%.1f" ) )
+				light.Sanitize();
+
+			ImGui::InlineLabel( "inner angle" );
+			ImGui::ItemToolTip( "Full brightness inside this angle. This is clamped to [{} : outer angle]", MIN_ANGLE );
+			if ( ImGui::InputFloat( "##innerAngle", &light.innerAngle, 1.f, 5.f, "%.1f" ) )
+				light.Sanitize();
+
+			ImGui::InlineLabel( "outer angle" );
+			ImGui::ItemToolTip( "The light fades out at this angle. This is clamped to [inner angle : {}]", MAX_ANGLE );
+			if ( ImGui::InputFloat( "##outerAngle", &light.outerAngle, 1.f, 5.f, "%.1f" ) )
+			{
+				light.innerAngle = std::min( light.innerAngle, light.outerAngle );
+				light.Sanitize();
+			}
+		}
+
+		ImGui::InlineLabel( "casts shadows" );
+		ImGui::ItemToolTip( "Stored only. Shadows are not drawn yet." );
+		ImGui::Checkbox( "##castsShadows", &light.bCastsShadows );
+
+		ImGui::TreePop();
+		ImGui::PopItemWidth();
+	}
+	ImGui::PopID();
+}
+
 void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::TextComponent& textComponent )
 {
 	ImGui::SeparatorText( "Text Component" );
@@ -782,6 +889,11 @@ void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::Entity& entity,
 											 Scion::Core::ECS::TextComponent& textComponent )
 {
 	DrawImGuiComponent( textComponent );
+}
+
+void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::Entity& entity, Scion::Core::ECS::LightComponent& light )
+{
+	DrawImGuiComponent( light );
 }
 
 void DrawComponentsUtil::DrawImGuiComponent( Scion::Core::ECS::Entity& entity,

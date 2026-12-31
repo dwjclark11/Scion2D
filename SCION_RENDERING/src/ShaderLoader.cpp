@@ -13,7 +13,13 @@ GLuint ShaderLoader::CreateProgram( const std::string& vertexShader, const std::
 	const GLuint fragment = CompileShader( GL_FRAGMENT_SHADER, fragmentShader );
 
 	if ( vertex == 0 || fragment == 0 )
+	{
+		// Deleting 0 is ignored
+		glDeleteShader( vertex );
+		glDeleteShader( fragment );
+		glDeleteProgram( program );
 		return 0;
+	}
 
 	if ( !LinkShaders( program, vertex, fragment ) )
 	{
@@ -68,7 +74,13 @@ GLuint ShaderLoader::CreateProgram( const char* vertexShader, const char* fragme
 	const GLuint fragment = CompileShader( GL_FRAGMENT_SHADER, fragmentShader );
 
 	if ( vertex == 0 || fragment == 0 )
+	{
+		// Deleting 0 is ignored
+		glDeleteShader( vertex );
+		glDeleteShader( fragment );
+		glDeleteProgram( program );
 		return 0;
+	}
 
 	if ( !LinkShaders( program, vertex, fragment ) )
 	{

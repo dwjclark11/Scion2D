@@ -285,6 +285,18 @@ void MenuDisplay::Draw()
 						pCurrentScene->SetDefaultMusic( sDefaultSceneMusic );
 					}
 
+					glm::vec3 ambient{ pCurrentScene->GetAmbientColor() };
+					ImGui::InlineLabel( ICON_FA_LIGHTBULB " Ambient Light:" );
+					ImGui::SetCursorPosX( 250.f );
+					ImGui::ItemToolTip( "The light level of the whole scene when lighting is enabled.\n"
+										"White leaves the scene as it is drawn without lighting.\n"
+										"Each channel can go above 1, up to 16." );
+					if ( ImGui::ColorEdit3(
+							 "##SceneAmbient", &ambient.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR ) )
+					{
+						pCurrentScene->SetAmbientColor( ambient );
+					}
+
 					ImGui::TreePop();
 				}
 			}

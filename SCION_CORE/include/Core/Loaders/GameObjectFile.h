@@ -125,6 +125,26 @@ struct GameObjectText
 	uint32_t color{ 0xFFFFFFFFu };
 };
 
+/* Ranges are in LightLimits.h. Type is 0 for a point light and 1 for a spot light. */
+struct GameObjectLight
+{
+	uint8_t type{ 0 };
+	float colorR{ 1.f };
+	float colorG{ 1.f };
+	float colorB{ 1.f };
+	float intensity{ 1.f };
+	float radius{ 128.f };
+	float falloff{ 2.f };
+	float offsetX{ 0.f };
+	float offsetY{ 0.f };
+	float height{ 0.f };
+	float direction{ 0.f };
+	float innerAngle{ 20.f };
+	float outerAngle{ 35.f };
+	bool bEnabled{ true };
+	bool bCastsShadows{ false };
+};
+
 /* Links are indices into GameObjectData::objects, or GAME_OBJECT_NO_LINK. */
 struct GameObjectRelationship
 {
@@ -147,6 +167,7 @@ struct GameObjectRecord
 	std::optional<GameObjectText> text{};
 	bool bHasUI{ false };
 	std::optional<GameObjectRelationship> relationship{};
+	std::optional<GameObjectLight> light{};
 };
 
 struct GameObjectData
@@ -166,7 +187,9 @@ struct GameObjectFileDiagnostics
 class GameObjectFile
 {
   public:
-	static constexpr uint16_t FORMAT_VERSION{ 1 };
+	/* Version 2 added the light component. Version 1 files are still read. */
+	static constexpr uint16_t FORMAT_VERSION{ 2 };
+	static constexpr uint16_t OLDEST_READABLE_VERSION{ 1 };
 	static constexpr size_t MAX_POINTS{ 1024 };
 
 	/**

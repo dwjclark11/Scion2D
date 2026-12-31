@@ -2,6 +2,7 @@
 #include "editor/utilities/EditorUtilities.h"
 #include "Rendering/Core/BatchRenderer.h"
 #include "Rendering/Core/Camera2D.h"
+#include "Rendering/Core/Renderer.h"
 
 #include "Core/ECS/MainRegistry.h"
 #include "Core/Resources/AssetManager.h"
@@ -67,17 +68,8 @@ void ScaleGizmo::Draw( Scion::Rendering::Camera2D* pCamera )
 
 	pShader->Enable();
 
-	glm::mat4 camMat{ 1.f };
-	if ( m_bUIComponent && pCamera )
-	{
-		camMat = pCamera->GetCameraMatrix();
-	}
-	else
-	{
-		camMat = m_pCamera->GetCameraMatrix();
-	}
-
-	pShader->SetUniformMat4( "uProjection", camMat );
+	auto* pActiveCamera = ( m_bUIComponent && pCamera ) ? pCamera : m_pCamera;
+	MAIN_REGISTRY().GetRenderer().SetCamera( *pActiveCamera );
 
 	m_pBatchRenderer->Begin();
 	const auto& xAxisSprite = m_pXAxisParams->sprite;

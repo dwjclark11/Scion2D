@@ -10,6 +10,8 @@ struct Batch
 	GLuint numIndices{ 0 };
 	GLuint offset{ 0 };
 	GLuint textureID{ 0 };
+	// 0 when normal maps are off. Otherwise always a real texture, the default normal when a sprite has none.
+	GLuint normalID{ 0 };
 };
 
 struct LineBatch
@@ -27,7 +29,14 @@ struct SpriteGlyph
 	Vertex bottomRight;
 	int layer{ 0 };
 	GLuint textureID{ 0 };
+	GLuint normalID{ 0 };
 };
+
+// Sprites share a batch only when both textures are the same, a draw call binds one diffuse and one normal texture
+[[nodiscard]] inline bool SameSpriteBatch( GLuint textureA, GLuint normalA, GLuint textureB, GLuint normalB )
+{
+	return textureA == textureB && normalA == normalB;
+}
 
 struct LineGlyph
 {
