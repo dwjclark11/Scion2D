@@ -1,4 +1,5 @@
 #include "Rendering/Essentials/PickingTexture.h"
+#include "Rendering/Utils/GLDebugLabel.h"
 #include "Logger/Logger.h"
 #include <entt/entt.hpp>
 
@@ -17,7 +18,7 @@ PickingTexture::PickingTexture( int width, int height )
 	, m_Height{ height }
 	, m_bShouldResize{ false }
 {
-	if (!Init(width, height))
+	if ( !Init( width, height ) )
 	{
 		SCION_ASSERT( false && "Failed to create picking texture." );
 		SCION_ERROR( "Failed to create picking texture." );
@@ -60,47 +61,49 @@ void PickingTexture::CheckResize()
 
 uint32_t PickingTexture::ReadPixel( int x, int y ) const
 {
+	glNamedFramebufferReadBuffer( m_FBO, GL_COLOR_ATTACHMENT0 );
 	glBindFramebuffer( GL_READ_FRAMEBUFFER, m_FBO );
-	glReadBuffer( GL_COLOR_ATTACHMENT0 );
 
 	uint32_t pixelData{ static_cast<uint32_t>( entt::null ) };
-	glReadPixels( x, m_Height - y, 1, 1, GL_RED_INTEGER, GL_UNSIGNED_INT, &pixelData );
-	glReadBuffer( GL_NONE );
+	glReadPixels( x, m_Height - 1 - y, 1, 1, GL_RED_INTEGER, GL_UNSIGNED_INT, &pixelData );
+
 	glBindFramebuffer( GL_READ_FRAMEBUFFER, 0 );
+	glNamedFramebufferReadBuffer( m_FBO, GL_NONE );
 
 	return pixelData;
 }
 
 bool PickingTexture::Init( int width, int height )
 {
-	// Generate the framebuffer
-	glGenFramebuffers( 1, &m_FBO );
-	glBindFramebuffer( GL_FRAMEBUFFER, m_FBO );
+	glCreateFramebuffers( 1, &m_FBO );
+	SetGLLabel( GL_FRAMEBUFFER, m_FBO, "PickingFramebuffer" );
 
-	// Create the texture
-	glGenTextures( 1, &m_TextureID );
-	glBindTexture( GL_TEXTURE_2D, m_TextureID );
+	// Color attachment holding the entity ids
+	glCreateTextures( GL_TEXTURE_2D, 1, &m_TextureID );
+	SetGLLabel( GL_TEXTURE, m_TextureID, "PickingColor" );
+	glTextureStorage2D( m_TextureID, 1, GL_R32UI, width, height );
 
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+	glTextureParameteri( m_TextureID, GL_TEXTURE_WRAP_S, GL_REPEAT );
+	glTextureParameteri( m_TextureID, GL_TEXTURE_WRAP_T, GL_REPEAT );
+	glTextureParameteri( m_TextureID, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+	glTextureParameteri( m_TextureID, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
 
-	glTexImage2D( GL_TEXTURE_2D, 0, GL_R32UI, width, height, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, NULL );
-	glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_TextureID, 0 );
+	glNamedFramebufferTexture( m_FBO, GL_COLOR_ATTACHMENT0, m_TextureID, 0 );
 
-	// Create the texture object for the depth buffer
-	glEnable( GL_TEXTURE_2D );
-	glGenTextures( 1, &m_DepthTexture );
-	glBindTexture( GL_TEXTURE_2D, m_DepthTexture );
-	glTexImage2D( GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT, width, height, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL );
-	glFramebufferTexture2D( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, m_DepthTexture, 0 );
+	// Depth attachment
+	glCreateTextures( GL_TEXTURE_2D, 1, &m_DepthTexture );
+	SetGLLabel( GL_TEXTURE, m_DepthTexture, "PickingDepth" );
+	glTextureStorage2D( m_DepthTexture, 1, GL_DEPTH_COMPONENT24, width, height );
+	glTextureParameteri( m_DepthTexture, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+	glTextureParameteri( m_DepthTexture, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+
+	glNamedFramebufferTexture( m_FBO, GL_DEPTH_ATTACHMENT, m_DepthTexture, 0 );
 
 	// Disable the reading
-	glReadBuffer( GL_NONE );
-	glDrawBuffer( GL_COLOR_ATTACHMENT0 );
+	glNamedFramebufferReadBuffer( m_FBO, GL_NONE );
+	glNamedFramebufferDrawBuffer( m_FBO, GL_COLOR_ATTACHMENT0 );
 
-	if ( glCheckFramebufferStatus( GL_FRAMEBUFFER ) != GL_FRAMEBUFFER_COMPLETE )
+	if ( glCheckNamedFramebufferStatus( m_FBO, GL_FRAMEBUFFER ) != GL_FRAMEBUFFER_COMPLETE )
 	{
 		std::string error = std::to_string( glGetError() );
 		SCION_ERROR( "Failed to create a OpenGL frame buffer - {}", error );
@@ -108,11 +111,9 @@ bool PickingTexture::Init( int width, int height )
 		return false;
 	}
 
-	// unbind the texture and framebuffer
-	glBindTexture( GL_TEXTURE_2D, 0 );
-	glBindFramebuffer( GL_FRAMEBUFFER, 0 );
 	return true;
 }
+
 void PickingTexture::CleanUp()
 {
 	if ( m_FBO > 0 )

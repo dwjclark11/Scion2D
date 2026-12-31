@@ -9,6 +9,7 @@
 #include "ScriptComponent.h"
 #include "Identification.h"
 #include "TextComponent.h"
+#include "LightComponent.h"
 #include "TileComponent.h"
 #include "Relationship.h"
 #include "UIComponent.h"

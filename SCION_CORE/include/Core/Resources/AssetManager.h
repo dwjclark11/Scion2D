@@ -1,6 +1,9 @@
 #pragma once
 #include <sol/sol.hpp>
 #include <span>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <SDL3_mixer/SDL_mixer.h>
 
 using Cursor = std::shared_ptr<struct SDL_Cursor>;
@@ -75,6 +78,27 @@ class AssetManager
 	 * @return Returns the desired texture if it exists, else returns nullptr
 	 */
 	Scion::Rendering::Texture* GetTexture( const std::string& textureName );
+
+	/*
+	 * @brief Creates the built-in flat normal texture (1x1, RGBA 128 128 255 255) that every sprite without a
+	 * normal map uses. It is hidden from the asset browser and is never packaged. Safe to call twice.
+	 * @return Returns true if the texture exists after the call.
+	 */
+	bool AddDefaultNormalTexture();
+
+	/*
+	 * @brief The normal map of the texture "hero" is the texture "hero_n". It is used only when it has exactly the
+	 * same width and height as the diffuse texture. Otherwise the default normal is returned. A size mismatch is
+	 * logged once per texture. The result is cached and the cache is cleared when textures change.
+	 * @param The name of the diffuse texture.
+	 * @return Returns the normal texture to use, or nullptr if the default normal was never created.
+	 */
+	Scion::Rendering::Texture* ResolveNormalTexture( const std::string& sTextureName );
+
+	/*
+	 * @brief Returns the built-in flat normal texture, or nullptr if it was never created.
+	 */
+	Scion::Rendering::Texture* GetDefaultNormalTexture();
 
 	/*
 	 * @brief Get the names of all the textures that are flagged as tilesets.
@@ -254,6 +278,8 @@ class AssetManager
 		bool bDirty{ false };
 	};
 
+	void ClearNormalCache();
+
 	void ReloadAsset( const AssetWatchParams& assetParams );
 	void ReloadTexture( const std::string& sTextureName );
 	void ReloadFont( const std::string& sFontName );
@@ -267,6 +293,10 @@ class AssetManager
 	std::unordered_map<std::string, std::unique_ptr<Scion::Core::Prefab>> m_mapPrefabs;
 
 	std::unordered_map<std::string, Cursor> m_mapCursors;
+
+	// Diffuse texture name to the name of the normal map to use, empty for the default normal
+	std::unordered_map<std::string, std::string> m_NormalCache;
+	std::unordered_set<std::string> m_WarnedNormalMismatch;
 
 	std::vector<AssetWatchParams> m_FilewatchParams;
 

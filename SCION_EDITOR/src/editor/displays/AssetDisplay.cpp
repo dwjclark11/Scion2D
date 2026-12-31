@@ -4,6 +4,7 @@
 #include "Core/ECS/MainRegistry.h"
 #include "Core/Scripting/InputManager.h"
 #include "Core/Resources/AssetManager.h"
+#include "Core/Resources/NormalMapRules.h"
 #include "Logger/Logger.h"
 
 #include "editor/utilities/EditorUtilities.h"
@@ -431,6 +432,17 @@ void AssetDisplay::DrawSelectedAssets()
 			if ( !m_bRename || !bSelectedAsset )
 			{
 				ImGui::TextWrappedString( sAssetName );
+
+				if ( m_eSelectedType == Scion::Utilities::AssetType::TEXTURE &&
+					 Scion::Resources::NormalMaps::IsNormalMapName( sAssetName ) )
+				{
+					const auto sBaseName = Scion::Resources::NormalMaps::GetBaseName( sAssetName );
+
+					ImGui::PushTextWrapPos( ImGui::GetCursorPos().x + m_AssetSize );
+					ImGui::TextDisabled(
+						"normal map for %.*s", static_cast<int>( sBaseName.size() ), sBaseName.data() );
+					ImGui::PopTextWrapPos();
+				}
 			}
 
 			if ( m_bRename && bSelectedAsset )

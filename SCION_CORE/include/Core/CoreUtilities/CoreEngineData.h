@@ -1,5 +1,8 @@
 #pragma once
 #include "Core/CoreUtilities/ScreenPresets.h"
+
+#include "Core/ECS/Components/LightLimits.h"
+
 #define CORE_GLOBALS() Scion::Core::CoreEngineData::GetInstance()
 
 namespace Scion::Core
@@ -70,6 +73,15 @@ class CoreEngineData
 	inline const bool IsPhysicsEnabled() const { return m_bPhysicsEnabled; }
 	inline const bool IsPhysicsPaused() const { return m_bPhysicsPaused; }
 
+	// Lighting
+	inline bool IsLightingEnabled() const { return m_bLightingEnabled; }
+	inline void SetLightingEnabled( bool bEnabled ) { m_bLightingEnabled = bEnabled; }
+	inline bool AreNormalMapsEnabled() const { return m_bNormalMapsEnabled; }
+	inline void SetNormalMapsEnabled( bool bEnabled ) { m_bNormalMapsEnabled = bEnabled; }
+	inline int GetMaxLights() const { return m_MaxLights; }
+	/* Clamped into 1 to LIGHTING_MAX_LIGHTS_LIMIT. */
+	inline void SetMaxLights( int maxLights ) { m_MaxLights = ClampMaxLights( maxLights ); }
+
 	inline const std::string& GetProjectPath() const { return m_sProjectPath; }
 	inline void SetProjectPath( const std::string& sPath ) { m_sProjectPath = sPath; }
 
@@ -108,6 +120,10 @@ class CoreEngineData
 	bool m_bPhysicsPaused;
 	bool m_bRenderColliders;
 	bool m_bRenderAnimations;
+
+	bool m_bLightingEnabled;
+	bool m_bNormalMapsEnabled;
+	int m_MaxLights;
 
 	std::string m_sProjectPath;
 

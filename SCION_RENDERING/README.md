@@ -1,6 +1,6 @@
 # SCION_RENDERING
 
-OpenGL 4.6 rendering layer for Scion2D. Handles all GPU resource management and batch rendering.
+OpenGL 4.5 rendering layer for Scion2D. Handles all GPU resource management and batch rendering.
 
 ## What It Contains
 
@@ -32,4 +32,4 @@ OpenGL 4.6 rendering layer for Scion2D. Handles all GPU resource management and 
 - `OpenGLDebugger` -- sets up `glDebugMessageCallback` for driver-level error and warning output.
 
 ## Dependencies
-`OpenGL 4.6`, `glad`, `glm`, `SDL3`, `FreeType`, `SCION_LOGGER`
+`OpenGL 4.5`, `glad`, `glm`, `SDL3`, `FreeType`, `SCION_LOGGER`

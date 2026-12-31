@@ -2,6 +2,7 @@
 #include <Logger/Logger.h>
 #include "Rendering/Essentials/TextureLoader.h"
 #include "Rendering/Essentials/Texture.h"
+#include "Rendering/Utils/GLDebugLabel.h"
 
 #include <sol/sol.hpp>
 
@@ -11,21 +12,21 @@ namespace Scion::Rendering
 bool Framebuffer::Initialize()
 {
 	glCreateFramebuffers( 1, &m_FboID );
-	glBindFramebuffer( GL_FRAMEBUFFER, m_FboID );
+	SetGLLabel( GL_FRAMEBUFFER, m_FboID, "Framebuffer" );
 
-	glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_pTexture->GetID(), 0 );
+	glNamedFramebufferTexture( m_FboID, GL_COLOR_ATTACHMENT0, m_pTexture->GetID(), 0 );
 
 	if ( m_bUseRbo )
 	{
 		glCreateRenderbuffers( 1, &m_RboID );
-		glBindRenderbuffer( GL_RENDERBUFFER, m_RboID );
+		SetGLLabel( GL_RENDERBUFFER, m_RboID, "FramebufferDepth" );
 
-		glRenderbufferStorage( GL_RENDERBUFFER, GL_DEPTH_COMPONENT32, m_Width, m_Height );
+		glNamedRenderbufferStorage( m_RboID, GL_DEPTH_COMPONENT32, m_Width, m_Height );
 
-		glFramebufferRenderbuffer( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_RboID );
+		glNamedFramebufferRenderbuffer( m_FboID, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_RboID );
 	}
 
-	if ( glCheckFramebufferStatus( GL_FRAMEBUFFER ) != GL_FRAMEBUFFER_COMPLETE )
+	if ( glCheckNamedFramebufferStatus( m_FboID, GL_FRAMEBUFFER ) != GL_FRAMEBUFFER_COMPLETE )
 	{
 		SCION_ASSERT( false && "Failed to create an OpenGL Framebuffer!" );
 
@@ -34,7 +35,6 @@ bool Framebuffer::Initialize()
 		return false;
 	}
 
-	glBindFramebuffer( GL_FRAMEBUFFER, 0 );
 	return true;
 }
 
@@ -64,6 +64,7 @@ Framebuffer::Framebuffer( int width, int height, bool bUseRbo )
 	, m_Height{ height }
 	, m_bShouldResize{ false }
 	, m_bUseRbo{ bUseRbo }
+	, m_bActive{ false }
 {
 	m_pTexture = std::move( TextureLoader::Create( Texture::TextureType::FRAMEBUFFER, width, height ) );
 
@@ -116,7 +117,7 @@ const GLuint Framebuffer::GetTextureID() const
 	return m_pTexture ? m_pTexture->GetID() : 0;
 }
 
-void Framebuffer::CreateLuaBind(sol::state& lua)
+void Framebuffer::CreateLuaBind( sol::state& lua )
 {
 	// clang-format off
 

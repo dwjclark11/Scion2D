@@ -16,4 +16,4 @@ editor display, and editor-only asset manager code from the build, leaving a lea
 with only what the game needs.
 
 ## Dependencies
-`SCION_CORE`, `SCION_RENDERING`, `SCION_PHYSICS`, `SCION_SOUNDS`, `SCION_LOGGER`, `SCION_UTILITIES`, `SCION_WINDOW`, `SDL3`, `OpenGL 4.6`, `sol2`, `entt`
+`SCION_CORE`, `SCION_RENDERING`, `SCION_PHYSICS`, `SCION_SOUNDS`, `SCION_LOGGER`, `SCION_UTILITIES`, `SCION_WINDOW`, `SDL3`, `OpenGL 4.5`, `sol2`, `entt`

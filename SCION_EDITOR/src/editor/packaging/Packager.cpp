@@ -448,6 +448,11 @@ std::string Packager::CreateConfigFile( const std::string& sTempFilepath )
 		.AddKeyValuePair( "velocityIterations", m_pPackageData->pGameConfig->velocityIterations )
 		.AddKeyValuePair( "gravity", m_pPackageData->pGameConfig->gravity )
 		.EndTable() // PhysicsParams
+		.StartNewTable( "GraphicsParams" )
+		.AddKeyValuePair( "lightingEnabled", m_pPackageData->pGameConfig->bLightingEnabled ? "true" : "false" )
+		.AddKeyValuePair( "maxLights", m_pPackageData->pGameConfig->maxLights )
+		.AddKeyValuePair( "normalMapsEnabled", m_pPackageData->pGameConfig->bNormalMapsEnabled ? "true" : "false" )
+		.EndTable() // GraphicsParams
 		.StartNewTable( "AudioParams" )
 		.AddKeyValuePair( "bGlobalEnabled", m_pPackageData->pGameConfig->audioConfig.bGlobalOverrideEnabled )
 		.AddKeyValuePair( "globalVolume", m_pPackageData->pGameConfig->audioConfig.globalVolumeOverride )

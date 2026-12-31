@@ -1,6 +1,7 @@
 #pragma once
 #include "IDisplay.h"
 #include <glm/glm.hpp>
+#include <memory>
 
 namespace Scion::Rendering
 {
@@ -24,6 +25,8 @@ struct KeyEvent;
 
 namespace Scion::Editor
 {
+class LightOverlaySystem;
+
 class TilemapDisplay : public IDisplay
 {
   public:
@@ -47,6 +50,7 @@ class TilemapDisplay : public IDisplay
 
   private:
 	std::unique_ptr<Scion::Rendering::Camera2D> m_pTilemapCam;
+	std::unique_ptr<LightOverlaySystem> m_pLightOverlay;
 	bool m_bWindowActive;
 	bool m_bIsDirty;
 };

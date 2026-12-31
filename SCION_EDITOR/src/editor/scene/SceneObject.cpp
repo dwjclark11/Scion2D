@@ -5,6 +5,7 @@
 #include "Core/ECS/MainRegistry.h"
 #include "Core/Loaders/TilemapLoader.h"
 #include "Core/Loaders/TilemapConversion.h"
+#include "Core/Scene/SceneAmbient.h"
 #include "Core/Events/EventDispatcher.h"
 
 #include "Core/CoreUtilities/ProjectInfo.h"
@@ -86,6 +87,7 @@ void SceneObject::CopySceneToRuntime()
 	m_pRuntimeData->canvas = m_Canvas;
 	m_pRuntimeData->sDefaultMusic = m_sDefaultMusic;
 	m_pRuntimeData->sSceneName = m_sSceneName;
+	m_pRuntimeData->ambient = m_AmbientColor;
 
 	auto& registryToCopy = m_Registry.GetRegistry();
 
@@ -121,6 +123,7 @@ void SceneObject::CopySceneToRuntime( SceneObject& sceneToCopy )
 	m_pRuntimeData->canvas = sceneToCopy.GetCanvas();
 	m_pRuntimeData->sDefaultMusic = sceneToCopy.GetDefaultMusicName();
 	m_pRuntimeData->sSceneName = sceneToCopy.GetName();
+	m_pRuntimeData->ambient = sceneToCopy.GetAmbientColor();
 
 	auto& registry = sceneToCopy.GetRegistry();
 	auto& registryToCopy = registry.GetRegistry();
@@ -908,6 +911,9 @@ SceneExportFiles SceneObject::ExportSceneToLua( const std::string& sSceneName, c
 		m_sDefaultMusic = sceneData[ "defaultMusic" ].GetString();
 	}
 
+	// A scene that was never opened has not read its ambient yet, so the scene data file is the source then.
+	const glm::vec3 ambient = m_bSceneLoaded ? m_AmbientColor : Scion::Core::SceneAmbient::FromJson( sceneData );
+
 	pSerializer->StartNewTable( sSceneName + "_data" )
 		.AddKeyValuePair( "default_music", m_sDefaultMusic, true, false, false, true )
 		.AddKeyValuePair( "scene_name", m_sSceneName, true, false, false, true )
@@ -916,7 +922,12 @@ SceneExportFiles SceneObject::ExportSceneToLua( const std::string& sSceneName, c
 		.AddKeyValuePair( "height", m_Canvas.height )
 		.AddKeyValuePair( "tileWidth", m_Canvas.tileWidth )
 		.AddKeyValuePair( "tileHeight", m_Canvas.tileHeight, true, true )
-		.EndTable()	 // canvas
+		.EndTable() // canvas
+		.StartNewTable( "ambient" )
+		.AddKeyValuePair( "r", ambient.r )
+		.AddKeyValuePair( "g", ambient.g )
+		.AddKeyValuePair( "b", ambient.b, true, true )
+		.EndTable()	 // ambient
 		.EndTable(); // _data
 	pSerializer->FinishStream();
 
@@ -1069,6 +1080,8 @@ bool SceneObject::LoadSceneData()
 		m_sDefaultMusic = sceneData[ "defaultMusic" ].GetString();
 	}
 
+	m_AmbientColor = Scion::Core::SceneAmbient::FromJson( sceneData );
+
 	// Scenes saved before the layers moved to the project still have their own list.
 	m_LegacyLayers.clear();
 	if ( sceneData.HasMember( "sprite_layers" ) && sceneData[ "sprite_layers" ].IsArray() )
@@ -1182,6 +1195,8 @@ bool SceneObject::SaveSceneData( bool bOverride )
 		.AddKeyValuePair( "y", playerStartPosition.y )
 		.EndObject()  // Player start position
 		.EndObject(); // Player Start
+
+	Scion::Core::SceneAmbient::WriteJson( *pSerializer, m_AmbientColor );
 
 	// Always written, even when empty, so a missing key means the scene has not been migrated yet.
 	std::vector<int> hiddenLayers( m_HiddenTileLayers.begin(), m_HiddenTileLayers.end() );

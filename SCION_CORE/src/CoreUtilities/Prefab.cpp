@@ -272,6 +272,14 @@ bool Prefab::Load( const std::string& sPrefabPath )
 		m_Entity.textComp = textComp;
 	}
 
+	if ( components.HasMember( "light" ) )
+	{
+		const rapidjson::Value& light = components[ "light" ];
+		LightComponent lightComp{};
+		DESERIALIZE_COMPONENT( light, lightComp );
+		m_Entity.lightComp = lightComp;
+	}
+
 	// TODO: All other components
 	prefabFile.close();
 
@@ -350,7 +358,13 @@ bool Prefab::Save()
 		SERIALIZE_COMPONENT( *pSerializer, textComp );
 	}
 
-	if (m_Entity.uiComp)
+	if ( m_Entity.lightComp )
+	{
+		const auto& lightComp = m_Entity.lightComp.value();
+		SERIALIZE_COMPONENT( *pSerializer, lightComp );
+	}
+
+	if ( m_Entity.uiComp )
 	{
 		const auto& ui = m_Entity.uiComp.value();
 		SERIALIZE_COMPONENT( *pSerializer, ui );
@@ -420,6 +434,11 @@ std::unique_ptr<Prefab> PrefabCreator::CreatePrefab( EPrefabType eType, Scion::C
 		prefabbed.textComp = *text;
 	}
 
+	if ( auto* light = entityToPrefab.TryGetComponent<LightComponent>() )
+	{
+		prefabbed.lightComp = *light;
+	}
+
 	if ( auto* relations = entityToPrefab.TryGetComponent<Relationship>() )
 	{
 		// TODO: handle relationships
@@ -452,7 +471,7 @@ std::unique_ptr<Prefab> PrefabCreator::CreatePrefab( const std::string& sPrefabP
 }
 
 std::unique_ptr<Scion::Core::ECS::Entity> PrefabCreator::AddPrefabToScene( const Prefab& prefab,
-																		  Scion::Core::ECS::Registry& registry )
+																		   Scion::Core::ECS::Registry& registry )
 {
 	const auto& prefabbed = prefab.GetPrefabbedEntity();
 
@@ -462,7 +481,7 @@ std::unique_ptr<Scion::Core::ECS::Entity> PrefabCreator::AddPrefabToScene( const
 	int current{ 0 };
 
 	entt::entity hasEntity = FindEntityByTag( registry, sCheckTag );
-	while (hasEntity != entt::null)
+	while ( hasEntity != entt::null )
 	{
 		sCheckTag = sTag + std::to_string( current );
 		hasEntity = FindEntityByTag( registry, sCheckTag );
@@ -497,6 +516,11 @@ std::unique_ptr<Scion::Core::ECS::Entity> PrefabCreator::AddPrefabToScene( const
 	if ( prefabbed.textComp )
 	{
 		newEnt->AddComponent<TextComponent>( prefabbed.textComp.value() );
+	}
+
+	if ( prefabbed.lightComp )
+	{
+		newEnt->AddComponent<LightComponent>( prefabbed.lightComp.value() );
 	}
 
 	if ( prefabbed.physics )

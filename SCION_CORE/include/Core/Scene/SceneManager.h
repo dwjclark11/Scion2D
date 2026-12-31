@@ -1,5 +1,7 @@
 #pragma once
 #include <sol/sol.hpp>
+#include <glm/glm.hpp>
+#include <string>
 
 namespace Scion::Core
 {
@@ -15,8 +17,16 @@ struct SceneManagerData
 {
 	std::string sSceneName{};
 	std::string sDefaultMusic{};
+	/* Ambient light of the current scene. White means no change to the scene colours. */
+	glm::vec3 ambient{ 1.f };
 	// TODO: Add different stuff
 };
+
+/**
+ * @brief Reads the ambient colour from the "<scene>_data" Lua table.
+ * A missing scene table or a missing ambient table gives white. Channels are clamped to 0 to 16.
+ */
+glm::vec3 ReadSceneAmbient( sol::state& lua, const std::string& sSceneName );
 
 class SceneManager
 {

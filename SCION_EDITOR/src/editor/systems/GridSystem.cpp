@@ -3,6 +3,7 @@
 #include "Core/Resources/AssetManager.h"
 #include "Rendering/Core/RectBatchRenderer.h"
 #include "Rendering/Core/Camera2D.h"
+#include "Rendering/Core/Renderer.h"
 #include "Rendering/Essentials/Primitives.h"
 #include "Rendering/Essentials/Vertex.h"
 #include <Rendering/Essentials/Shader.h>
@@ -31,12 +32,11 @@ void GridSystem::Update( Scion::Core::Scene& currentScene, Scion::Rendering::Cam
 
 	auto& assetManager = MAIN_REGISTRY().GetAssetManager();
 	const auto& canvas = currentScene.GetCanvas();
-	auto camMat = camera.GetCameraMatrix();
 
 	auto pColorShader = assetManager.GetShader( "color" );
 
 	pColorShader->Enable();
-	pColorShader->SetUniformMat4( "uProjection", camMat );
+	MAIN_REGISTRY().GetRenderer().SetCamera( camera );
 
 	m_pBatchRenderer->Begin();
 
@@ -78,12 +78,11 @@ void GridSystem::UpdateIso( Scion::Core::Scene& currentScene, Scion::Rendering::
 {
 	auto& assetManager = MAIN_REGISTRY().GetAssetManager();
 	const auto& canvas = currentScene.GetCanvas();
-	auto camMat = camera.GetCameraMatrix();
 
 	auto pColorShader = assetManager.GetShader( "color" );
 
 	pColorShader->Enable();
-	pColorShader->SetUniformMat4( "uProjection", camMat );
+	MAIN_REGISTRY().GetRenderer().SetCamera( camera );
 
 	m_pBatchRenderer->Begin();
 
@@ -113,15 +112,15 @@ void GridSystem::UpdateIso( Scion::Core::Scene& currentScene, Scion::Rendering::
 			else
 				color = { 200, 200, 200, 70 };
 
-			// Currently we are not going to use the canvas offset. We have control of the camera, so going into the negatives
-			// should not really matter.
+			// Currently we are not going to use the canvas offset. We have control of the camera, so going into the
+			// negatives should not really matter.
 			Scion::Rendering::Rect rect{ .position =
-											glm::vec2{ static_cast<float>( ( /*canvas.offset.x +*/ tileHalfWidth ) +
-																		   ( row - col ) * tileHalfWidth ),
-													   static_cast<float>( ( row + col ) * tileHalfHeight ) },
-										.width = static_cast<float>( tileWidth ),
-										.height = static_cast<float>( tileHeight ),
-										.color = color };
+											 glm::vec2{ static_cast<float>( ( /*canvas.offset.x +*/ tileHalfWidth ) +
+																			( row - col ) * tileHalfWidth ),
+														static_cast<float>( ( row + col ) * tileHalfHeight ) },
+										 .width = static_cast<float>( tileWidth ),
+										 .height = static_cast<float>( tileHeight ),
+										 .color = color };
 
 			m_pBatchRenderer->AddIsoRect( rect );
 		}

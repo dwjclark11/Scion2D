@@ -7,7 +7,7 @@ namespace Scion::Rendering
 void RectBatchRenderer::GenerateBatches()
 {
 	std::vector<Vertex> vertices;
-	vertices.resize( (m_Glyphs.size() > MAX_SPRITES ? MAX_SPRITES : m_Glyphs.size()) * 4 );
+	vertices.resize( ( m_Glyphs.size() > MAX_SPRITES ? MAX_SPRITES : m_Glyphs.size() ) * 4 );
 
 	for ( const auto& shape : m_Glyphs )
 	{
@@ -40,13 +40,8 @@ void RectBatchRenderer::GenerateBatches()
 	// Buffer remaining data
 	if ( !vertices.empty() && !m_Batches.empty() )
 	{
-		glBindBuffer( GL_ARRAY_BUFFER, GetVBO() );
-		// Orphan the buffer
-		glBufferData( GL_ARRAY_BUFFER, vertices.size() * sizeof( Vertex ), nullptr, GL_DYNAMIC_DRAW );
-		// Upload the data
-		glBufferSubData( GL_ARRAY_BUFFER, 0, vertices.size() * sizeof( Vertex ), vertices.data() );
-
-		glBindBuffer( GL_ARRAY_BUFFER, 0 );
+		glNamedBufferData( GetVBO(), vertices.size() * sizeof( Vertex ), nullptr, GL_DYNAMIC_DRAW );
+		glNamedBufferSubData( GetVBO(), 0, vertices.size() * sizeof( Vertex ), vertices.data() );
 	}
 }
 

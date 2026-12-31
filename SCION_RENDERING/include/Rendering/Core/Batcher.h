@@ -1,7 +1,9 @@
 #pragma once
 #include "Rendering/Essentials/Vertex.h"
+#include "Rendering/Utils/GLDebugLabel.h"
 #include <vector>
 #include <memory>
+#include <cstdint>
 
 namespace Scion::Rendering
 {
@@ -55,28 +57,21 @@ class Batcher
 	GLuint m_VBO;
 	GLuint m_IBO;
 	bool m_bUseIBO;
-	
 };
 
 template <typename TBatch, typename TGlyph>
 inline void Batcher<TBatch, TGlyph>::Initialize()
 {
-	// Let's generate the VAO
-	glGenVertexArrays( 1, &m_VAO );
+	glCreateVertexArrays( 1, &m_VAO );
+	glCreateBuffers( 1, &m_VBO );
 
-	// Generate the VBO
-	glGenBuffers( 1, &m_VBO );
+	SetGLLabel( GL_VERTEX_ARRAY, m_VAO, "BatcherVAO" );
+	SetGLLabel( GL_BUFFER, m_VBO, "BatcherVBO" );
 
-	// Bind the VAO and VBO
-	glBindVertexArray( m_VAO );
-	glBindBuffer( GL_ARRAY_BUFFER, m_VBO );
-	glBufferData( GL_ARRAY_BUFFER, MAX_VERTICES * sizeof( Vertex ), nullptr, GL_DYNAMIC_DRAW );
+	glNamedBufferData( m_VBO, MAX_VERTICES * sizeof( Vertex ), nullptr, GL_DYNAMIC_DRAW );
 
 	if ( !m_bUseIBO )
-	{
-		glBindVertexArray( 0 );
 		return;
-	}
 
 	GLuint offset{ 0 };
 	GLuint indices[ NUM_SPRITE_INDICES ]{ 0, 1, 2, 2, 3, 0 };
@@ -91,32 +86,38 @@ inline void Batcher<TBatch, TGlyph>::Initialize()
 		offset += NUM_SPRITE_VERTICES;
 	}
 
-	// Generate the index buffer
-	glGenBuffers( 1, &m_IBO );
-	glBindBuffer( GL_ELEMENT_ARRAY_BUFFER, m_IBO );
-	glBufferData( GL_ELEMENT_ARRAY_BUFFER, sizeof( GLuint ) * MAX_INDICES, indicesArr.get(), GL_DYNAMIC_DRAW );
+	glCreateBuffers( 1, &m_IBO );
+	SetGLLabel( GL_BUFFER, m_IBO, "BatcherIBO" );
+	glNamedBufferData( m_IBO, sizeof( GLuint ) * MAX_INDICES, indicesArr.get(), GL_DYNAMIC_DRAW );
 
-	glBindVertexArray( 0 );
+	glVertexArrayElementBuffer( m_VAO, m_IBO );
 }
 
+// All attributes of one batcher read from binding 0, so the stride must match for every call
 template <typename TBatch, typename TGlyph>
 inline void Batcher<TBatch, TGlyph>::SetVertexAttribute( GLuint layoutPosition, GLuint numComponents, GLenum type,
 														 GLsizei stride, void* offset, GLboolean normalized )
 {
-	glBindVertexArray( m_VAO );
-	glVertexAttribPointer( layoutPosition, numComponents, type, normalized, stride, offset );
-	glEnableVertexAttribArray( layoutPosition );
-	glBindVertexArray( 0 );
+	glVertexArrayVertexBuffer( m_VAO, 0, m_VBO, 0, stride );
+	glEnableVertexArrayAttrib( m_VAO, layoutPosition );
+	glVertexArrayAttribFormat( m_VAO,
+							   layoutPosition,
+							   numComponents,
+							   type,
+							   normalized,
+							   static_cast<GLuint>( reinterpret_cast<uintptr_t>( offset ) ) );
+	glVertexArrayAttribBinding( m_VAO, layoutPosition, 0 );
 }
 
 template <typename TBatch, typename TGlyph>
 inline void Batcher<TBatch, TGlyph>::SetVertexIAttribute( GLuint layoutPosition, GLuint numComponents, GLenum type,
 														  GLsizei stride, void* offset )
 {
-	glBindVertexArray( m_VAO );
-	glVertexAttribIPointer( layoutPosition, numComponents, type, stride, offset );
-	glEnableVertexAttribArray( layoutPosition );
-	glBindVertexArray( 0 );
+	glVertexArrayVertexBuffer( m_VAO, 0, m_VBO, 0, stride );
+	glEnableVertexArrayAttrib( m_VAO, layoutPosition );
+	glVertexArrayAttribIFormat(
+		m_VAO, layoutPosition, numComponents, type, static_cast<GLuint>( reinterpret_cast<uintptr_t>( offset ) ) );
+	glVertexArrayAttribBinding( m_VAO, layoutPosition, 0 );
 }
 
 template <typename TBatch, typename TGlyph>
@@ -166,13 +167,10 @@ template <typename TBatch, typename TGlyph>
 template <typename TVertex>
 inline void Batcher<TBatch, TGlyph>::Flush( std::vector<TVertex>& vertices )
 {
-	glBindBuffer( GL_ARRAY_BUFFER, GetVBO() );
 	// Orphan the buffer
-	glBufferData( GL_ARRAY_BUFFER, vertices.size() * sizeof( TVertex ), nullptr, GL_DYNAMIC_DRAW );
+	glNamedBufferData( GetVBO(), vertices.size() * sizeof( TVertex ), nullptr, GL_DYNAMIC_DRAW );
 	// Upload the data
-	glBufferSubData( GL_ARRAY_BUFFER, 0, vertices.size() * sizeof( TVertex ), vertices.data() );
-
-	glBindBuffer( GL_ARRAY_BUFFER, 0 );
+	glNamedBufferSubData( GetVBO(), 0, vertices.size() * sizeof( TVertex ), vertices.data() );
 
 	Render();
 	m_Batches.clear();

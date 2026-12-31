@@ -12,6 +12,8 @@
 #include "Core/ECS/MainRegistry.h"
 #include "Core/CoreUtilities/ProjectInfo.h"
 #include "Core/CoreUtilities/CoreUtilities.h"
+#include "Core/Scene/SceneAmbient.h"
+#include <tuple>
 
 #include "Logger/Logger.h"
 
@@ -334,6 +336,30 @@ void EditorSceneManager::CreateSceneManagerLuaBind( sol::state& lua )
 			}
 
 			return std::string{ };
+		},
+		"getAmbient", // Returns r, g, b of the current scene ambient light.
+		[ & ]
+		{
+			if ( auto pCurrentScene = sceneManager.GetCurrentSceneObject() )
+			{
+				if ( auto* pRuntimeData = pCurrentScene->GetRuntimeData() )
+				{
+					return std::make_tuple( pRuntimeData->ambient.r, pRuntimeData->ambient.g, pRuntimeData->ambient.b );
+				}
+			}
+
+			return std::make_tuple( 1.f, 1.f, 1.f );
+		},
+		"setAmbient", // Channels are clamped to 0 to 16.
+		[ & ]( float r, float g, float b )
+		{
+			if ( auto pCurrentScene = sceneManager.GetCurrentSceneObject() )
+			{
+				if ( auto* pRuntimeData = pCurrentScene->GetRuntimeData() )
+				{
+					pRuntimeData->ambient = Scion::Core::SceneAmbient::Clamp( glm::vec3{ r, g, b } );
+				}
+			}
 		}
 	);
 	// clang-format on

@@ -1,4 +1,5 @@
 #include "Core/Loaders/GameObjectFile.h"
+#include "Core/ECS/Components/LightLimits.h"
 #include "ScionUtilities/ByteIO.h"
 #include <array>
 #include <cmath>
@@ -31,7 +32,13 @@ constexpr uint16_t COMP_PHYSICS{ 1u << 6 };
 constexpr uint16_t COMP_TEXT{ 1u << 7 };
 constexpr uint16_t COMP_UI{ 1u << 8 };
 constexpr uint16_t COMP_RELATIONSHIP{ 1u << 9 };
-constexpr uint16_t KNOWN_COMPONENTS{ 0x03FF };
+constexpr uint16_t COMP_LIGHT{ 1u << 10 };
+constexpr uint16_t KNOWN_COMPONENTS_V1{ 0x03FF };
+constexpr uint16_t KNOWN_COMPONENTS_V2{ 0x07FF };
+
+constexpr uint8_t LIGHT_ENABLED{ 1u << 0 };
+constexpr uint8_t LIGHT_CASTS_SHADOWS{ 1u << 1 };
+constexpr uint8_t KNOWN_LIGHT_FLAGS{ LIGHT_ENABLED | LIGHT_CASTS_SHADOWS };
 
 constexpr uint8_t TRANSFORM_HAS_LOCAL{ 1u << 0 };
 constexpr uint8_t KNOWN_TRANSFORM_FLAGS{ TRANSFORM_HAS_LOCAL };
@@ -182,6 +189,8 @@ void WriteRecord( ByteWriter& w, const GameObjectRecord& r, StringTable& strings
 		mask |= COMP_UI;
 	if ( r.relationship )
 		mask |= COMP_RELATIONSHIP;
+	if ( r.light )
+		mask |= COMP_LIGHT;
 
 	w.U16( mask );
 
@@ -333,6 +342,26 @@ void WriteRecord( ByteWriter& w, const GameObjectRecord& r, StringTable& strings
 		w.U32( rel.prevSibling );
 		w.U32( rel.firstChild );
 	}
+
+	if ( r.light )
+	{
+		const auto& l = *r.light;
+		w.U8( l.type );
+		w.F32( l.colorR );
+		w.F32( l.colorG );
+		w.F32( l.colorB );
+		w.F32( l.intensity );
+		w.F32( l.radius );
+		w.F32( l.falloff );
+		w.F32( l.offsetX );
+		w.F32( l.offsetY );
+		w.F32( l.height );
+		w.F32( l.direction );
+		w.F32( l.innerAngle );
+		w.F32( l.outerAngle );
+		w.U8( static_cast<uint8_t>( ( l.bEnabled ? LIGHT_ENABLED : 0 ) |
+									( l.bCastsShadows ? LIGHT_CASTS_SHADOWS : 0 ) ) );
+	}
 }
 
 bool ReadString( ByteReader& reader, const std::vector<std::string>& strings, std::string& out )
@@ -346,13 +375,15 @@ bool ReadString( ByteReader& reader, const std::vector<std::string>& strings, st
 }
 
 /* Returns an empty string on success, otherwise the reason. */
-std::string ReadRecord( ByteReader& reader, const std::vector<std::string>& strings, GameObjectRecord& r )
+std::string ReadRecord( ByteReader& reader, const std::vector<std::string>& strings, uint16_t version,
+						GameObjectRecord& r )
 {
 	const uint16_t mask = reader.U16();
 	if ( reader.Failed() )
 		return "cut off";
 
-	if ( ( mask & ~KNOWN_COMPONENTS ) != 0 )
+	const uint16_t knownComponents = version >= 2 ? KNOWN_COMPONENTS_V2 : KNOWN_COMPONENTS_V1;
+	if ( ( mask & ~knownComponents ) != 0 )
 		return "unknown components";
 
 	if ( mask & COMP_ID )
@@ -532,6 +563,34 @@ std::string ReadRecord( ByteReader& reader, const std::vector<std::string>& stri
 		r.relationship = rel;
 	}
 
+	if ( mask & COMP_LIGHT )
+	{
+		GameObjectLight l;
+		l.type = reader.U8();
+		l.colorR = reader.F32();
+		l.colorG = reader.F32();
+		l.colorB = reader.F32();
+		l.intensity = reader.F32();
+		l.radius = reader.F32();
+		l.falloff = reader.F32();
+		l.offsetX = reader.F32();
+		l.offsetY = reader.F32();
+		l.height = reader.F32();
+		l.direction = reader.F32();
+		l.innerAngle = reader.F32();
+		l.outerAngle = reader.F32();
+		const uint8_t flags = reader.U8();
+		if ( reader.Failed() )
+			return "cut off";
+
+		if ( ( flags & ~KNOWN_LIGHT_FLAGS ) != 0 )
+			return "unknown light flags";
+
+		l.bEnabled = ( flags & LIGHT_ENABLED ) != 0;
+		l.bCastsShadows = ( flags & LIGHT_CASTS_SHADOWS ) != 0;
+		r.light = l;
+	}
+
 	if ( reader.Failed() )
 		return "cut off";
 
@@ -624,6 +683,37 @@ bool GameObjectFile::Validate( const GameObjectData& data, GameObjectFileDiagnos
 
 			if ( o.text->sText.size() > 0xFFFF || o.text->sFontName.size() > 0xFFFF )
 				return bad( "text or font name is too long" );
+		}
+
+		if ( o.light )
+		{
+			using namespace Scion::Core::ECS::LightLimits;
+			const auto& l = *o.light;
+			if ( l.type >= Scion::Core::ECS::LIGHT_TYPE_COUNT )
+				return bad( "bad light type" );
+
+			if ( !InRange( l.colorR, MIN_COLOR, MAX_COLOR ) || !InRange( l.colorG, MIN_COLOR, MAX_COLOR ) ||
+				 !InRange( l.colorB, MIN_COLOR, MAX_COLOR ) )
+				return bad( "light color is out of range" );
+
+			if ( !InRange( l.intensity, MIN_INTENSITY, MAX_INTENSITY ) )
+				return bad( "light intensity is out of range" );
+
+			if ( !InRange( l.radius, MIN_RADIUS, MAX_RADIUS ) )
+				return bad( "light radius is out of range" );
+
+			if ( !InRange( l.falloff, MIN_FALLOFF, MAX_FALLOFF ) )
+				return bad( "light falloff is out of range" );
+
+			if ( !std::isfinite( l.offsetX ) || !std::isfinite( l.offsetY ) || !std::isfinite( l.direction ) )
+				return bad( "light offset or direction is not a finite number" );
+
+			if ( !InRange( l.height, MIN_HEIGHT, MAX_HEIGHT ) )
+				return bad( "light height is out of range" );
+
+			if ( !InRange( l.innerAngle, MIN_ANGLE, MAX_ANGLE ) || !InRange( l.outerAngle, MIN_ANGLE, MAX_ANGLE ) ||
+				 l.innerAngle > l.outerAngle )
+				return bad( "light angles are out of range" );
 		}
 
 		if ( o.relationship )
@@ -744,11 +834,11 @@ std::optional<GameObjectData> GameObjectFile::Deserialize( const uint8_t* pBytes
 	header.Take( MAGIC.size() );
 
 	const uint16_t version = header.U16();
-	if ( version != FORMAT_VERSION )
+	if ( version < OLDEST_READABLE_VERSION || version > FORMAT_VERSION )
 	{
 		SetError( pDiag,
 				  "Unsupported game object version " + std::to_string( version ) + ", expected " +
-					  std::to_string( FORMAT_VERSION ) );
+					  std::to_string( OLDEST_READABLE_VERSION ) + " to " + std::to_string( FORMAT_VERSION ) );
 		return std::nullopt;
 	}
 
@@ -831,7 +921,7 @@ std::optional<GameObjectData> GameObjectFile::Deserialize( const uint8_t* pBytes
 	data.objects.resize( objectCount );
 	for ( uint32_t i = 0; i < objectCount; ++i )
 	{
-		const std::string sReason = ReadRecord( reader, strings, data.objects[ i ] );
+		const std::string sReason = ReadRecord( reader, strings, version, data.objects[ i ] );
 		if ( !sReason.empty() )
 		{
 			SetError( pDiag, "Object " + std::to_string( i ) + ": " + sReason );

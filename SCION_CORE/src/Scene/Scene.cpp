@@ -1,5 +1,6 @@
 #include "Core/Scene/Scene.h"
 #include "Core/Loaders/TilemapLoader.h"
+#include "Core/Scene/SceneAmbient.h"
 
 #include "ScionUtilities/ScionUtilities.h"
 #include "ScionFilesystem/Serializers/JSONSerializer.h"
@@ -158,6 +159,11 @@ bool Scene::UnloadScene( bool bSaveScene )
 	return true;
 }
 
+void Scene::SetAmbientColor( const glm::vec3& ambient )
+{
+	m_AmbientColor = SceneAmbient::Clamp( ambient );
+}
+
 bool Scene::LoadSceneData()
 {
 	std::error_code ec;
@@ -293,6 +299,8 @@ bool Scene::LoadSceneData()
 		m_sDefaultMusic = sceneData[ "defaultMusic" ].GetString();
 	}
 
+	m_AmbientColor = SceneAmbient::FromJson( sceneData );
+
 	// Render layers live in the project now. Old scenes may still have sprite_layers, it is ignored here.
 
 	return true;
@@ -357,6 +365,8 @@ bool Scene::SaveSceneData( bool bOverride )
 		.AddKeyValuePair( "y", playerStartPosition.y )
 		.EndObject()  // Player start position
 		.EndObject(); // Player Start
+
+	SceneAmbient::WriteJson( *pSerializer, m_AmbientColor );
 
 	pSerializer->EndObject(); // Scene  data
 

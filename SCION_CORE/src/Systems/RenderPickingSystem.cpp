@@ -6,6 +6,7 @@
 #include "Core/CoreUtilities/CoreUtilities.h"
 #include "Core/CoreUtilities/CoreEngineData.h"
 #include "Rendering/Core/Camera2D.h"
+#include "Rendering/Core/Renderer.h"
 #include "Rendering/Core/PickingBatchRenderer.h"
 #include "Rendering/Essentials/Texture.h"
 #include "Rendering/Essentials/Shader.h"
@@ -31,7 +32,6 @@ void RenderPickingSystem::Update( Scion::Core::ECS::Registry& registry, Scion::R
 	auto& assetManager = mainRegistry.GetAssetManager();
 
 	const auto pickingShader = assetManager.GetShader( "picking" );
-	auto cam_mat = camera.GetCameraMatrix();
 
 	if ( !pickingShader )
 	{
@@ -41,10 +41,10 @@ void RenderPickingSystem::Update( Scion::Core::ECS::Registry& registry, Scion::R
 
 	// enable the shader
 	pickingShader->Enable();
-	pickingShader->SetUniformMat4( "uProjection", cam_mat );
+	mainRegistry.GetRenderer().SetCamera( camera );
 
 	m_pBatchRenderer->Begin();
-	auto spriteView = registry.GetRegistry().view<SpriteComponent, TransformComponent>(entt::exclude<TileComponent>);
+	auto spriteView = registry.GetRegistry().view<SpriteComponent, TransformComponent>( entt::exclude<TileComponent> );
 	for ( auto entity : spriteView )
 	{
 		const auto& transform = spriteView.get<TransformComponent>( entity );
@@ -60,7 +60,7 @@ void RenderPickingSystem::Update( Scion::Core::ECS::Registry& registry, Scion::R
 		if ( !pTexture )
 		{
 			SCION_ERROR( "Texture [{0}] was not created correctly!", sprite.sTextureName );
-			return;
+			continue;
 		}
 
 		glm::vec4 spriteRect{ transform.position.x, transform.position.y, sprite.width, sprite.height };

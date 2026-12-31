@@ -4,6 +4,7 @@
 #include "Core/ECS/Entity.h"
 #include "Core/CoreUtilities/CoreUtilities.h"
 #include "Core/ECS/MainRegistry.h"
+#include "Core/Loaders/GameObjectLightConversion.h"
 #include "Core/Loaders/TilemapConversion.h"
 #include "Core/Resources/AssetManager.h"
 #include "Core/Scene/Scene.h"
@@ -266,6 +267,12 @@ bool TilemapLoader::SaveObjectMapJSON( Scion::Core::ECS::Registry& registry, con
 			SERIALIZE_COMPONENT( *pSerializer, text );
 		}
 
+		if ( objectEnt.HasComponent<LightComponent>() )
+		{
+			const auto& light = objectEnt.GetComponent<LightComponent>();
+			SERIALIZE_COMPONENT( *pSerializer, light );
+		}
+
 		if ( objectEnt.HasComponent<UIComponent>() )
 		{
 			const auto& ui = objectEnt.GetComponent<UIComponent>();
@@ -429,6 +436,13 @@ bool TilemapLoader::LoadObjectMapJSON( Scion::Core::ECS::Registry& registry, con
 			const auto& jsonText = components[ "text" ];
 			auto& text = gameObject.AddComponent<TextComponent>();
 			DESERIALIZE_COMPONENT( jsonText, text );
+		}
+
+		if ( components.HasMember( "light" ) )
+		{
+			const auto& jsonLight = components[ "light" ];
+			auto& light = gameObject.AddComponent<LightComponent>();
+			DESERIALIZE_COMPONENT( jsonLight, light );
 		}
 
 		if ( components.HasMember( "ui" ) )
@@ -1124,6 +1138,14 @@ GameObjectRecord CollectRecord( entt::registry& reg, entt::entity entity,
 		record.text = std::move( text );
 	}
 
+	if ( const auto* pLight = reg.try_get<LightComponent>( entity ) )
+	{
+		bool bClamped{ false };
+		record.light = LightToRecord( *pLight, &bClamped );
+		if ( bClamped )
+			SCION_WARN( "Game object save: a light had values that were out of range. They were clamped." );
+	}
+
 	record.bHasUI = reg.all_of<UIComponent>( entity );
 	return record;
 }
@@ -1294,6 +1316,9 @@ size_t TilemapLoader::BuildGameObjects( Scion::Core::ECS::Registry& registry, co
 			text.bHidden = t.bHidden;
 			UnpackColor( t.color, text.color.r, text.color.g, text.color.b, text.color.a );
 		}
+
+		if ( record.light )
+			object.AddComponent<LightComponent>( LightFromRecord( *record.light ) );
 
 		if ( record.bHasUI )
 			object.AddComponent<UIComponent>();

@@ -1,9 +1,13 @@
 #include "Core/Systems/RenderSystem.h"
+#include "Core/Systems/LightingPipeline.h"
+#include "Core/Systems/SpriteNormals.h"
+#include "Core/Scene/SceneManager.h"
 #include "Core/Resources/AssetManager.h"
 #include "Core/ECS/Components/AllComponents.h"
 #include "Core/ECS/MainRegistry.h"
 #include "Core/CoreUtilities/CoreUtilities.h"
 #include <Rendering/Core/Camera2D.h>
+#include <Rendering/Core/Renderer.h>
 #include <Rendering/Essentials/Shader.h>
 #include <Rendering/Essentials/Texture.h>
 #include <Rendering/Core/BatchRenderer.h>
@@ -24,10 +28,31 @@ namespace Scion::Core::Systems
 {
 RenderSystem::RenderSystem()
 	: m_pBatchRenderer{ std::make_unique<SpriteBatchRenderer>() }
+	, m_pLightingPipeline{ std::make_unique<LightingPipeline>() }
 {
 }
 
 RenderSystem::~RenderSystem() = default;
+
+const LightingStats& RenderSystem::GetLightingStats() const
+{
+	return m_pLightingPipeline->GetStats();
+}
+
+void RenderSystem::SetGpuTimingEnabled( bool bEnabled )
+{
+	m_pLightingPipeline->SetGpuTimingEnabled( bEnabled );
+}
+
+bool RenderSystem::GetGpuMs( float& outMs ) const
+{
+	const auto* pTimer = m_pLightingPipeline->GetGpuTimer();
+	if ( !pTimer || !pTimer->HasResult() )
+		return false;
+
+	outMs = pTimer->AverageMs();
+	return true;
+}
 
 void RenderSystem::Update( Scion::Core::ECS::Registry& registry, Scion::Rendering::Camera2D& camera )
 {
@@ -36,18 +61,40 @@ void RenderSystem::Update( Scion::Core::ECS::Registry& registry, Scion::Renderin
 	auto& mainRegistry = MAIN_REGISTRY();
 	auto& assetManager = mainRegistry.GetAssetManager();
 
-	auto spriteShader = assetManager.GetShader( "basic" );
-	auto cam_mat = camera.GetCameraMatrix();
+	auto pBasicShader = assetManager.GetShader( "basic" );
 
-	if ( spriteShader->ShaderProgramID() == 0 )
+	if ( !pBasicShader || pBasicShader->ShaderProgramID() == 0 )
 	{
 		SCION_ERROR( "Sprite shader program has not been set correctly!" );
 		return;
 	}
 
+	// Declared before the scene pass so the composite is part of the measured GPU time
+	auto gpuScope = m_pLightingPipeline->MeasureGpu();
+
+	// Everything below draws into the scene target when lighting is on, the composite runs at the end of Update
+	SceneLighting lighting;
+	lighting.pRegistry = &registry;
+	lighting.pCamera = &camera;
+	lighting.bEnabled = LightingPipeline::IsProjectLightingEnabled();
+	lighting.bNormalMaps = lighting.bEnabled && CanDrawNormals( assetManager );
+
+	if ( auto* pSceneData = registry.TryGetContext<std::unique_ptr<Scion::Core::SceneManagerData>>() )
+	{
+		lighting.ambient = ( *pSceneData )->ambient;
+		lighting.sSceneName = ( *pSceneData )->sSceneName;
+	}
+
+	auto scenePass = m_pLightingPipeline->BeginScenePass( lighting );
+
+	// The scene target has a normal attachment only when the shader that writes it is the one in use
+	const bool bNormals = scenePass.UsesNormals();
+	auto spriteShader = bNormals ? assetManager.GetShader( SPRITE_NORMALS_SHADER_NAME ) : pBasicShader;
+	SpriteNormalLookup normalLookup{ assetManager, bNormals };
+
 	// enable the shader
 	spriteShader->Enable();
-	spriteShader->SetUniformMat4( "uProjection", cam_mat );
+	mainRegistry.GetRenderer().SetCamera( camera );
 
 	m_pBatchRenderer->Begin();
 
@@ -68,7 +115,7 @@ void RenderSystem::Update( Scion::Core::ECS::Registry& registry, Scion::Renderin
 		if ( !pTexture )
 		{
 			SCION_ERROR( "Texture [{0}] was not created correctly!", sprite.sTextureName );
-			return;
+			continue;
 		}
 
 		glm::vec4 spriteRect{ transform.position.x + sprite.renderOffset.x,
@@ -79,6 +126,7 @@ void RenderSystem::Update( Scion::Core::ECS::Registry& registry, Scion::Renderin
 		glm::vec4 uvRect{ sprite.uvs.u, sprite.uvs.v, sprite.uvs.uvWidth, sprite.uvs.uvHeight };
 
 		glm::mat4 model = Scion::Core::RSTModel( transform, sprite.width, sprite.height );
+		const GLuint normalID = normalLookup.Get( sprite.sTextureName );
 
 		if ( sprite.bIsoMetric )
 		{
@@ -89,11 +137,13 @@ void RenderSystem::Update( Scion::Core::ECS::Registry& registry, Scion::Renderin
 											sprite.isoCellY,
 											sprite.layer,
 											model,
-											sprite.color );
+											sprite.color,
+											normalID );
 		}
 		else
 		{
-			m_pBatchRenderer->AddSprite( spriteRect, uvRect, pTexture->GetID(), sprite.layer, model, sprite.color );
+			m_pBatchRenderer->AddSprite(
+				spriteRect, uvRect, pTexture->GetID(), sprite.layer, model, sprite.color, normalID );
 		}
 	}
 

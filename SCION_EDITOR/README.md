@@ -44,4 +44,4 @@ Each display is a panel inside the docking workspace.
 `SCION_EDITOR/src/main.cpp` initializes SDL3, OpenGL, ImGui, and the main registry, then runs the editor loop.
 
 ## Dependencies
-`SCION_CORE`, `SCION_RENDERING`, `SCION_FILESYSTEM`, `SCION_LOGGER`, `SCION_UTILITIES`, `ImGui` (docking), `SDL3`, `OpenGL 4.6`
+`SCION_CORE`, `SCION_RENDERING`, `SCION_FILESYSTEM`, `SCION_LOGGER`, `SCION_UTILITIES`, `ImGui` (docking), `SDL3`, `OpenGL 4.5`

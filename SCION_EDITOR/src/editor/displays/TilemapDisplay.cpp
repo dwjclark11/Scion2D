@@ -22,6 +22,7 @@
 
 #include "editor/systems/GridSystem.h"
 #include "editor/systems/EditorRenderSystem.h"
+#include "editor/systems/LightOverlaySystem.h"
 #include "editor/utilities/EditorFramebuffers.h"
 #include "editor/utilities/EditorUtilities.h"
 #include "editor/utilities/EditorState.h"
@@ -138,6 +139,8 @@ void TilemapDisplay::RenderTilemap()
 	static const std::unordered_set<int> noHiddenLayers{};
 	auto pSceneObject = SCENE_MANAGER().GetCurrentSceneObject();
 
+	renderSystem->SetPreviewScene( pCurrentScene->GetSceneName(), pCurrentScene->GetAmbientColor() );
+
 	renderSystem->Update( pCurrentScene->GetRegistry(),
 						  *m_pTilemapCam,
 						  pSceneObject ? pSceneObject->GetHiddenTileLayers() : noHiddenLayers );
@@ -145,6 +148,15 @@ void TilemapDisplay::RenderTilemap()
 	if ( CORE_GLOBALS().RenderCollidersEnabled() )
 	{
 		renderShapeSystem.Update( pCurrentScene->GetRegistry(), *m_pTilemapCam );
+	}
+
+	// The radius and cone of the selected light. Drawn after the composite, so it is never lit.
+	if ( pActiveGizmo )
+	{
+		if ( !m_pLightOverlay )
+			m_pLightOverlay = std::make_unique<LightOverlaySystem>();
+
+		m_pLightOverlay->Update( pCurrentScene->GetRegistry(), *m_pTilemapCam, pActiveGizmo->GetSelectedEntity() );
 	}
 
 	renderUISystem.Update( pCurrentScene->GetRegistry() );
@@ -339,6 +351,11 @@ void TilemapDisplay::AddPrefabbedEntityToScene( const Scion::Core::PrefabbedEnti
 		newEnt.AddComponent<TextComponent>( prefabbed.textComp.value() );
 	}
 
+	if ( prefabbed.lightComp )
+	{
+		newEnt.AddComponent<LightComponent>( prefabbed.lightComp.value() );
+	}
+
 	if ( prefabbed.physics )
 	{
 		newEnt.AddComponent<PhysicsComponent>( prefabbed.physics.value() );
@@ -483,6 +500,79 @@ void TilemapDisplay::DrawToolbar()
 		}
 
 		ImGui::ItemToolTip( "Rect Tile Tool [Y] - Creates tiles inside of created rectangle." );
+	}
+
+	ImGui::SameLine();
+
+	{
+		auto& pRenderSystem = MAIN_REGISTRY().GetContext<EditorRenderSystemPtr>();
+
+		if ( !CORE_GLOBALS().IsLightingEnabled() )
+		{
+			ImGui::DisabledButton( ICON_FA_LIGHTBULB "##previewlighting",
+								   TOOL_BUTTON_SIZE,
+								   "Preview Lighting - Enable Lighting is off in Project Settings > Graphics." );
+		}
+		else if ( pRenderSystem )
+		{
+			// One button for both states, so the click that turns it off is not seen again as a click that turns it on
+			const bool bPreview = pRenderSystem->IsPreviewLightingEnabled();
+
+			if ( bPreview )
+			{
+				ImGui::PushStyleColor( ImGuiCol_Button, BUTTON_HELD );
+				ImGui::PushStyleColor( ImGuiCol_ButtonHovered, BUTTON_HELD );
+				ImGui::PushStyleColor( ImGuiCol_ButtonActive, BUTTON_HELD );
+			}
+
+			const bool bClicked = ImGui::Button( ICON_FA_LIGHTBULB "##previewlighting", TOOL_BUTTON_SIZE );
+
+			if ( bPreview )
+				ImGui::PopStyleColor( 3 );
+
+			if ( bClicked )
+				pRenderSystem->SetPreviewLighting( !bPreview );
+
+			ImGui::ItemToolTip( bPreview
+									? "Preview Lighting - On. Click to draw the scene unlit while you edit."
+									: "Preview Lighting - Off. Click to light the scene with its ambient and lights." );
+		}
+	}
+
+	ImGui::SameLine();
+
+	{
+		auto& pRenderSystem = MAIN_REGISTRY().GetContext<EditorRenderSystemPtr>();
+
+		if ( !CORE_GLOBALS().IsLightingEnabled() || !CORE_GLOBALS().AreNormalMapsEnabled() )
+		{
+			ImGui::DisabledButton( ICON_FA_MOUNTAIN "##shownormals",
+								   TOOL_BUTTON_SIZE,
+								   "Show Normals - Enable Lighting and Normal Maps in Project Settings > Graphics." );
+		}
+		else if ( pRenderSystem )
+		{
+			const bool bShowNormals = pRenderSystem->IsShowingNormals();
+
+			if ( bShowNormals )
+			{
+				ImGui::PushStyleColor( ImGuiCol_Button, BUTTON_HELD );
+				ImGui::PushStyleColor( ImGuiCol_ButtonHovered, BUTTON_HELD );
+				ImGui::PushStyleColor( ImGuiCol_ButtonActive, BUTTON_HELD );
+			}
+
+			const bool bClicked = ImGui::Button( ICON_FA_MOUNTAIN "##shownormals", TOOL_BUTTON_SIZE );
+
+			if ( bShowNormals )
+				ImGui::PopStyleColor( 3 );
+
+			if ( bClicked )
+				pRenderSystem->SetShowNormals( !bShowNormals );
+
+			ImGui::ItemToolTip( bShowNormals ? "Show Normals - On. Click to draw the lit scene again."
+											 : "Show Normals - Off. Click to draw the scene normals instead of the lit "
+											   "scene. It needs Preview Lighting on." );
+		}
 	}
 
 	ImGui::SameLine();

@@ -3,8 +3,34 @@
 #include "ScionFilesystem/Serializers/JSONSerializer.h"
 #include "ScionFilesystem/Serializers/LuaSerializer.h"
 #include "Physics/PhysicsUtilities.h"
+#include "Logger/Logger.h"
 
 using namespace Scion::Physics;
+
+namespace
+{
+float JsonFloat( const rapidjson::Value& parent, const char* sKey, float fallback )
+{
+	if ( !parent.IsObject() || !parent.HasMember( sKey ) || !parent[ sKey ].IsNumber() )
+		return fallback;
+
+	return parent[ sKey ].GetFloat();
+}
+
+bool JsonBool( const rapidjson::Value& parent, const char* sKey, bool bFallback )
+{
+	if ( !parent.IsObject() || !parent.HasMember( sKey ) || !parent[ sKey ].IsBool() )
+		return bFallback;
+
+	return parent[ sKey ].GetBool();
+}
+
+void WarnLightClamped( Scion::Core::ECS::LightComponent& light )
+{
+	if ( light.Sanitize() )
+		SCION_WARN( "A light had values that were out of range. They were clamped." );
+}
+} // namespace
 
 namespace Scion::Core::ECS
 {
@@ -110,6 +136,32 @@ void ComponentSerializer::SerializeComponent( Scion::Filesystem::JSONSerializer&
 		.AddKeyValuePair( "a", static_cast<int>( text.color.a ) )
 		.EndObject();		// End Color table
 	serializer.EndObject(); // End Text table
+}
+
+void ComponentSerializer::SerializeComponent( Scion::Filesystem::JSONSerializer& serializer,
+											  const LightComponent& light )
+{
+	serializer.StartNewObject( "light" )
+		.AddKeyValuePair( "type", static_cast<int>( light.eType ) )
+		.AddKeyValuePair( "intensity", light.intensity )
+		.AddKeyValuePair( "radius", light.radius )
+		.AddKeyValuePair( "falloff", light.falloff )
+		.AddKeyValuePair( "height", light.height )
+		.AddKeyValuePair( "direction", light.direction )
+		.AddKeyValuePair( "innerAngle", light.innerAngle )
+		.AddKeyValuePair( "outerAngle", light.outerAngle )
+		.AddKeyValuePair( "bEnabled", light.bEnabled )
+		.AddKeyValuePair( "bCastsShadows", light.bCastsShadows )
+		.StartNewObject( "color" )
+		.AddKeyValuePair( "r", light.color.r )
+		.AddKeyValuePair( "g", light.color.g )
+		.AddKeyValuePair( "b", light.color.b )
+		.EndObject()
+		.StartNewObject( "offset" )
+		.AddKeyValuePair( "x", light.offset.x )
+		.AddKeyValuePair( "y", light.offset.y )
+		.EndObject()
+		.EndObject();
 }
 
 void ComponentSerializer::SerializeComponent( Scion::Filesystem::JSONSerializer& serializer,
@@ -284,6 +336,38 @@ void ComponentSerializer::DeserializeComponent( const rapidjson::Value& jsonValu
 										  .a = static_cast<GLubyte>( jsonValue[ "color" ][ "a" ].GetInt() ) };
 }
 
+void ComponentSerializer::DeserializeComponent( const rapidjson::Value& jsonValue, LightComponent& light )
+{
+	const int nType = jsonValue.IsObject() && jsonValue.HasMember( "type" ) && jsonValue[ "type" ].IsInt()
+						  ? jsonValue[ "type" ].GetInt()
+						  : 0;
+	light.eType = nType == static_cast<int>( ELightType::Spot ) ? ELightType::Spot : ELightType::Point;
+	light.intensity = JsonFloat( jsonValue, "intensity", LightLimits::DEFAULT_INTENSITY );
+	light.radius = JsonFloat( jsonValue, "radius", LightLimits::DEFAULT_RADIUS );
+	light.falloff = JsonFloat( jsonValue, "falloff", LightLimits::DEFAULT_FALLOFF );
+	light.height = JsonFloat( jsonValue, "height", 0.f );
+	light.direction = JsonFloat( jsonValue, "direction", 0.f );
+	light.innerAngle = JsonFloat( jsonValue, "innerAngle", LightLimits::DEFAULT_INNER_ANGLE );
+	light.outerAngle = JsonFloat( jsonValue, "outerAngle", LightLimits::DEFAULT_OUTER_ANGLE );
+	light.bEnabled = JsonBool( jsonValue, "bEnabled", true );
+	light.bCastsShadows = JsonBool( jsonValue, "bCastsShadows", false );
+
+	if ( jsonValue.IsObject() && jsonValue.HasMember( "color" ) )
+	{
+		const auto& color = jsonValue[ "color" ];
+		light.color =
+			glm::vec3{ JsonFloat( color, "r", 1.f ), JsonFloat( color, "g", 1.f ), JsonFloat( color, "b", 1.f ) };
+	}
+
+	if ( jsonValue.IsObject() && jsonValue.HasMember( "offset" ) )
+	{
+		const auto& offset = jsonValue[ "offset" ];
+		light.offset = glm::vec2{ JsonFloat( offset, "x", 0.f ), JsonFloat( offset, "y", 0.f ) };
+	}
+
+	WarnLightClamped( light );
+}
+
 void ComponentSerializer::DeserializeComponent( const rapidjson::Value& jsonValue, PhysicsComponent& physics )
 {
 	if ( jsonValue.HasMember( "attributes" ) )
@@ -443,6 +527,32 @@ void ComponentSerializer::SerializeComponent( Scion::Filesystem::LuaSerializer& 
 }
 
 void ComponentSerializer::SerializeComponent( Scion::Filesystem::LuaSerializer& serializer,
+											  const LightComponent& light )
+{
+	serializer.StartNewTable( "light" )
+		.AddKeyValuePair( "type", static_cast<int>( light.eType ) )
+		.AddKeyValuePair( "intensity", light.intensity )
+		.AddKeyValuePair( "radius", light.radius )
+		.AddKeyValuePair( "falloff", light.falloff )
+		.AddKeyValuePair( "height", light.height )
+		.AddKeyValuePair( "direction", light.direction )
+		.AddKeyValuePair( "innerAngle", light.innerAngle )
+		.AddKeyValuePair( "outerAngle", light.outerAngle )
+		.AddKeyValuePair( "bEnabled", light.bEnabled )
+		.AddKeyValuePair( "bCastsShadows", light.bCastsShadows )
+		.StartNewTable( "color" )
+		.AddKeyValuePair( "r", light.color.r )
+		.AddKeyValuePair( "g", light.color.g )
+		.AddKeyValuePair( "b", light.color.b )
+		.EndTable()
+		.StartNewTable( "offset" )
+		.AddKeyValuePair( "x", light.offset.x )
+		.AddKeyValuePair( "y", light.offset.y )
+		.EndTable();
+	serializer.EndTable();
+}
+
+void ComponentSerializer::SerializeComponent( Scion::Filesystem::LuaSerializer& serializer,
 											  const PhysicsComponent& physics )
 {
 	const auto& attributes = physics.GetAttributes();
@@ -593,6 +703,31 @@ void ComponentSerializer::DeserializeComponent( const sol::table& table, TextCom
 										  .g = static_cast<GLubyte>( table[ "color" ][ "g" ].get_or( 255U ) ),
 										  .b = static_cast<GLubyte>( table[ "color" ][ "b" ].get_or( 255U ) ),
 										  .a = static_cast<GLubyte>( table[ "color" ][ "a" ].get_or( 255U ) ) };
+}
+
+void ComponentSerializer::DeserializeComponent( const sol::table& table, LightComponent& light )
+{
+	const int nType = table[ "type" ].get_or( 0 );
+	light.eType = nType == static_cast<int>( ELightType::Spot ) ? ELightType::Spot : ELightType::Point;
+	light.intensity = table[ "intensity" ].get_or( LightLimits::DEFAULT_INTENSITY );
+	light.radius = table[ "radius" ].get_or( LightLimits::DEFAULT_RADIUS );
+	light.falloff = table[ "falloff" ].get_or( LightLimits::DEFAULT_FALLOFF );
+	light.height = table[ "height" ].get_or( 0.f );
+	light.direction = table[ "direction" ].get_or( 0.f );
+	light.innerAngle = table[ "innerAngle" ].get_or( LightLimits::DEFAULT_INNER_ANGLE );
+	light.outerAngle = table[ "outerAngle" ].get_or( LightLimits::DEFAULT_OUTER_ANGLE );
+	light.bEnabled = table[ "bEnabled" ].get_or( true );
+	light.bCastsShadows = table[ "bCastsShadows" ].get_or( false );
+	light.color = glm::vec3{ 1.f };
+	if ( sol::optional<sol::table> color = table[ "color" ] )
+		light.color = glm::vec3{
+			( *color )[ "r" ].get_or( 1.f ), ( *color )[ "g" ].get_or( 1.f ), ( *color )[ "b" ].get_or( 1.f ) };
+
+	light.offset = glm::vec2{ 0.f };
+	if ( sol::optional<sol::table> offset = table[ "offset" ] )
+		light.offset = glm::vec2{ ( *offset )[ "x" ].get_or( 0.f ), ( *offset )[ "y" ].get_or( 0.f ) };
+
+	WarnLightClamped( light );
 }
 
 void ComponentSerializer::DeserializeComponent( const sol::table& table, PhysicsComponent& physics )

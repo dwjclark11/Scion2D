@@ -10,6 +10,7 @@
 #include "Core/CoreUtilities/CoreUtilities.h"
 
 #include <Rendering/Core/Camera2D.h>
+#include <Rendering/Core/Renderer.h>
 #include <Rendering/Essentials/Primitives.h>
 #include <Rendering/Essentials/Shader.h>
 #include <Rendering/Core/ShapeBatchRenderer.h>
@@ -42,7 +43,7 @@ void RenderShapeSystem::Update( Scion::Core::ECS::Registry& registry, Scion::Ren
 
 	auto colorShader = assetManager.GetShader( "color" );
 	colorShader->Enable();
-	colorShader->SetUniformMat4( "uProjection", camera.GetCameraMatrix() );
+	MAIN_REGISTRY().GetRenderer().SetCamera( camera );
 
 	m_pShapeRenderer->Begin();
 

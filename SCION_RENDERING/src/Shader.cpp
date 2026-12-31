@@ -1,4 +1,5 @@
 #include "Rendering/Essentials/Shader.h"
+#include "Rendering/Utils/GLDebugLabel.h"
 #include <Logger/Logger.h>
 
 #include <sol/sol.hpp>
@@ -6,19 +7,19 @@
 namespace Scion::Rendering
 {
 
-GLuint Shader::GetUniformLocation( const std::string& uniformName )
+GLint Shader::GetUniformLocation( const std::string& uniformName )
 {
+	if ( m_ShaderProgramID == 0 )
+		return -1;
+
 	auto uniformItr = m_UniformLocationMap.find( uniformName );
 	if ( uniformItr != m_UniformLocationMap.end() )
 		return uniformItr->second;
 
-	GLuint location = glGetUniformLocation( m_ShaderProgramID, uniformName.c_str() );
+	const GLint location = glGetUniformLocation( m_ShaderProgramID, uniformName.c_str() );
 
-	if ( location == GL_INVALID_INDEX )
-	{
+	if ( location < 0 )
 		SCION_ERROR( "Uniform [{0}] not found in the shader!", uniformName );
-		return 0;
-	}
 
 	m_UniformLocationMap.emplace( uniformName, location );
 
@@ -36,6 +37,9 @@ Shader::Shader( GLuint program, const std::string vertexPath, const std::string&
 	, m_sFragmentPath{ fragmentPath }
 	, m_bEngineShader{ false }
 {
+	const bool bUseLabel = !m_sVertexPath.empty() && m_sVertexPath.find( '\n' ) == std::string::npos;
+	SetGLLabel(
+		GL_PROGRAM, m_ShaderProgramID, bUseLabel ? std::string_view{ m_sVertexPath } : std::string_view{ "Shader" } );
 }
 
 Shader::~Shader()
@@ -46,57 +50,68 @@ Shader::~Shader()
 
 void Shader::SetUniformInt( const std::string& name, int value )
 {
-	glUniform1i( GetUniformLocation( name ), value );
+	if ( const GLint location = GetUniformLocation( name ); location >= 0 )
+		glProgramUniform1i( m_ShaderProgramID, location, value );
 }
 
 void Shader::SetUniformFloat( const std::string& name, float value )
 {
-	glUniform1f( GetUniformLocation( name ), value );
+	if ( const GLint location = GetUniformLocation( name ); location >= 0 )
+		glProgramUniform1f( m_ShaderProgramID, location, value );
 }
 
 void Shader::SetUniformVec2( const std::string& name, float x, float y )
 {
-	glUniform2f( GetUniformLocation( name ), x, y );
+	if ( const GLint location = GetUniformLocation( name ); location >= 0 )
+		glProgramUniform2f( m_ShaderProgramID, location, x, y );
 }
 
 void Shader::SetUniformVec2( const std::string& name, const glm::vec2& value )
 {
-	glUniform2fv( GetUniformLocation( name ), 1, &value[ 0 ] );
+	if ( const GLint location = GetUniformLocation( name ); location >= 0 )
+		glProgramUniform2fv( m_ShaderProgramID, location, 1, &value[ 0 ] );
 }
 
 void Shader::SetUniformVec3( const std::string& name, float x, float y, float z )
 {
-	glUniform3f( GetUniformLocation( name ), x, y, z );
+	if ( const GLint location = GetUniformLocation( name ); location >= 0 )
+		glProgramUniform3f( m_ShaderProgramID, location, x, y, z );
 }
 
 void Shader::SetUniformVec3( const std::string& name, const glm::vec3& value )
 {
-	glUniform3fv( GetUniformLocation( name ), 1, &value[ 0 ] );
+	if ( const GLint location = GetUniformLocation( name ); location >= 0 )
+		glProgramUniform3fv( m_ShaderProgramID, location, 1, &value[ 0 ] );
 }
 
 void Shader::SetUniformVec4( const std::string& name, float x, float y, float z, float w )
 {
-	glUniform4f( GetUniformLocation( name ), x, y, z, w );
+	if ( const GLint location = GetUniformLocation( name ); location >= 0 )
+		glProgramUniform4f( m_ShaderProgramID, location, x, y, z, w );
 }
 
-void Shader::SetUniformVec4( const std::string& name, const glm::vec3& value )
+void Shader::SetUniformVec4( const std::string& name, const glm::vec4& value )
 {
-	glUniform4fv( GetUniformLocation( name ), 1, &value[ 0 ] );
+	if ( const GLint location = GetUniformLocation( name ); location >= 0 )
+		glProgramUniform4fv( m_ShaderProgramID, location, 1, &value[ 0 ] );
 }
 
 void Shader::SetUniformMat2( const std::string& name, const glm::mat2& mat )
 {
-	glUniformMatrix2fv( GetUniformLocation( name ), 1, GL_FALSE, &mat[ 0 ][ 0 ] );
+	if ( const GLint location = GetUniformLocation( name ); location >= 0 )
+		glProgramUniformMatrix2fv( m_ShaderProgramID, location, 1, GL_FALSE, &mat[ 0 ][ 0 ] );
 }
 
 void Shader::SetUniformMat3( const std::string& name, const glm::mat3& mat )
 {
-	glUniformMatrix3fv( GetUniformLocation( name ), 1, GL_FALSE, &mat[ 0 ][ 0 ] );
+	if ( const GLint location = GetUniformLocation( name ); location >= 0 )
+		glProgramUniformMatrix3fv( m_ShaderProgramID, location, 1, GL_FALSE, &mat[ 0 ][ 0 ] );
 }
 
 void Shader::SetUniformMat4( const std::string& name, const glm::mat4& mat )
 {
-	glUniformMatrix4fv( GetUniformLocation( name ), 1, GL_FALSE, &mat[ 0 ][ 0 ] );
+	if ( const GLint location = GetUniformLocation( name ); location >= 0 )
+		glProgramUniformMatrix4fv( m_ShaderProgramID, location, 1, GL_FALSE, &mat[ 0 ][ 0 ] );
 }
 
 void Shader::Enable() const

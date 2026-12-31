@@ -13,6 +13,7 @@
 #include <Rendering/Core/BatchRenderer.h>
 #include <Rendering/Core/TextBatchRenderer.h>
 #include <Rendering/Core/Camera2D.h>
+#include <Rendering/Core/Renderer.h>
 
 #include <Logger/Logger.h>
 
@@ -53,9 +54,8 @@ void RenderUISystem::Update( Scion::Core::ECS::Registry& registry )
 	auto& reg = registry.GetRegistry();
 	auto spriteView = reg.view<UIComponent, SpriteComponent, TransformComponent>();
 
-	auto cam_mat = m_pCamera2D->GetCameraMatrix();
 	pSpriteShader->Enable();
-	pSpriteShader->SetUniformMat4( "uProjection", cam_mat );
+	mainRegistry.GetRenderer().SetCamera( *m_pCamera2D );
 
 	m_pSpriteRenderer->Begin();
 
@@ -101,7 +101,6 @@ void RenderUISystem::Update( Scion::Core::ECS::Registry& registry )
 	}
 
 	pFontShader->Enable();
-	pFontShader->SetUniformMat4( "uProjection", cam_mat );
 
 	m_pTextRenderer->Begin();
 

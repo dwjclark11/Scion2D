@@ -7,7 +7,7 @@ namespace Scion::Filesystem
 {
 class JSONSerializer;
 class LuaSerializer;
-}
+} // namespace Scion::Filesystem
 
 #define SERIALIZE_COMPONENT( serializer, component )                                                                   \
 	Scion::Core::ECS::ComponentSerializer::Serialize( serializer, component )
@@ -29,18 +29,22 @@ class ComponentSerializer
 
   private:
 	// JSON serializer
-	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer, const TransformComponent& transform );
+	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer,
+									const TransformComponent& transform );
 	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer, const SpriteComponent& sprite );
-	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer, const AnimationComponent& animation );
+	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer,
+									const AnimationComponent& animation );
 	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer,
 									const BoxColliderComponent& boxCollider );
 	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer,
 									const CircleColliderComponent& circleCollider );
 	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer, const TextComponent& text );
+	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer, const LightComponent& light );
 	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer, const PhysicsComponent& physics );
-	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer, const RigidBodyComponent& rigidBody );
-	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer, const Identification& id);
-	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer, const UIComponent& id);
+	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer,
+									const RigidBodyComponent& rigidBody );
+	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer, const Identification& id );
+	static void SerializeComponent( Scion::Filesystem::JSONSerializer& serializer, const UIComponent& id );
 
 	static void DeserializeComponent( const rapidjson::Value& jsonValue, TransformComponent& transform );
 	static void DeserializeComponent( const rapidjson::Value& jsonValue, SpriteComponent& sprite );
@@ -48,10 +52,11 @@ class ComponentSerializer
 	static void DeserializeComponent( const rapidjson::Value& jsonValue, BoxColliderComponent& boxCollider );
 	static void DeserializeComponent( const rapidjson::Value& jsonValue, CircleColliderComponent& circleCollider );
 	static void DeserializeComponent( const rapidjson::Value& jsonValue, TextComponent& text );
+	static void DeserializeComponent( const rapidjson::Value& jsonValue, LightComponent& light );
 	static void DeserializeComponent( const rapidjson::Value& jsonValue, PhysicsComponent& physics );
 	static void DeserializeComponent( const rapidjson::Value& jsonValue, RigidBodyComponent& rigidBody );
-	static void DeserializeComponent( const rapidjson::Value& jsonValue, Identification& id);
-	static void DeserializeComponent( const rapidjson::Value& jsonValue, UIComponent& id);
+	static void DeserializeComponent( const rapidjson::Value& jsonValue, Identification& id );
+	static void DeserializeComponent( const rapidjson::Value& jsonValue, UIComponent& id );
 
 	// LUA serializer
 	static void SerializeComponent( Scion::Filesystem::LuaSerializer& serializer, const TransformComponent& transform );
@@ -62,6 +67,7 @@ class ComponentSerializer
 	static void SerializeComponent( Scion::Filesystem::LuaSerializer& serializer,
 									const CircleColliderComponent& circleCollider );
 	static void SerializeComponent( Scion::Filesystem::LuaSerializer& serializer, const TextComponent& text );
+	static void SerializeComponent( Scion::Filesystem::LuaSerializer& serializer, const LightComponent& light );
 	static void SerializeComponent( Scion::Filesystem::LuaSerializer& serializer, const PhysicsComponent& physics );
 	static void SerializeComponent( Scion::Filesystem::LuaSerializer& serializer, const RigidBodyComponent& rigidBody );
 	static void SerializeComponent( Scion::Filesystem::LuaSerializer& serializer, const Identification& id );
@@ -73,6 +79,7 @@ class ComponentSerializer
 	static void DeserializeComponent( const sol::table& table, BoxColliderComponent& boxCollider );
 	static void DeserializeComponent( const sol::table& table, CircleColliderComponent& circleCollider );
 	static void DeserializeComponent( const sol::table& table, TextComponent& text );
+	static void DeserializeComponent( const sol::table& table, LightComponent& light );
 	static void DeserializeComponent( const sol::table& table, PhysicsComponent& physics );
 	static void DeserializeComponent( const sol::table& table, RigidBodyComponent& rigidBody );
 	static void DeserializeComponent( const sol::table& table, Identification& id );

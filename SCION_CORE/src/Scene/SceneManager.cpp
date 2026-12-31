@@ -1,5 +1,6 @@
 #include "Core/Scene/SceneManager.h"
 #include "Core/Scene/Scene.h"
+#include "Core/Scene/SceneAmbient.h"
 
 #include "ScionUtilities/ScionUtilities.h"
 #include "Core/ECS/Components/AllComponents.h"
@@ -10,6 +11,7 @@
 #include "Rendering/Core/Camera2D.h"
 
 #include <filesystem>
+#include <tuple>
 
 using namespace Scion::Core::ECS;
 
@@ -159,13 +161,28 @@ bool SceneManager::ChangeSceneName( const std::string& sOldName, const std::stri
 	return Scion::Utilities::KeyChange( m_mapScenes, sOldName, sNewName );
 }
 
+glm::vec3 ReadSceneAmbient( sol::state& lua, const std::string& sSceneName )
+{
+	sol::optional<sol::table> optSceneData = lua[ sSceneName + "_data" ];
+	if ( !optSceneData )
+		return SceneAmbient::Default();
+
+	sol::optional<sol::table> optAmbient = ( *optSceneData )[ "ambient" ];
+	if ( !optAmbient )
+		return SceneAmbient::Default();
+
+	return SceneAmbient::Clamp( glm::vec3{ ( *optAmbient )[ "r" ].get_or( 1.f ),
+										   ( *optAmbient )[ "g" ].get_or( 1.f ),
+										   ( *optAmbient )[ "b" ].get_or( 1.f ) } );
+}
+
 void SceneManager::CreateLuaBind( sol::state& lua, ECS::Registry& registry )
 {
 	lua.new_usertype<SceneManager>(
 		"SceneManager",
 		sol::no_constructor,
 		"setCurrentScene",
-		[ &registry ]( const std::string& sSceneName ) {
+		[ &registry, &lua ]( const std::string& sSceneName ) {
 			auto* pSceneManagerData = registry.TryGetContext<std::unique_ptr<SceneManagerData>>();
 			if ( !pSceneManagerData )
 			{
@@ -174,6 +191,7 @@ void SceneManager::CreateLuaBind( sol::state& lua, ECS::Registry& registry )
 			}
 
 			( *pSceneManagerData )->sSceneName = sSceneName;
+			( *pSceneManagerData )->ambient = ReadSceneAmbient( lua, sSceneName );
 		},
 		"changeScene",
 		[ & ]( const std::string& sSceneName ) {
@@ -204,6 +222,7 @@ void SceneManager::CreateLuaBind( sol::state& lua, ECS::Registry& registry )
 			}
 
 			( *pSceneManagerData )->sSceneName = sSceneName;
+			( *pSceneManagerData )->ambient = ReadSceneAmbient( lua, sSceneName );
 
 			sol::optional<sol::table> optSceneData = lua[ sSceneName + "_data" ];
 			if ( optSceneData )
@@ -277,6 +296,29 @@ void SceneManager::CreateLuaBind( sol::state& lua, ECS::Registry& registry )
 			}
 
 			return ( *pSceneManagerData )->sSceneName;
+		},
+		"getAmbient", // Returns r, g, b of the current scene ambient light.
+		[ & ] {
+			auto* pSceneManagerData = registry.TryGetContext<std::unique_ptr<SceneManagerData>>();
+			if ( !pSceneManagerData )
+			{
+				SCION_ERROR( "Scene manager data was not set correctly." );
+				return std::make_tuple( 1.f, 1.f, 1.f );
+			}
+
+			const glm::vec3& ambient = ( *pSceneManagerData )->ambient;
+			return std::make_tuple( ambient.r, ambient.g, ambient.b );
+		},
+		"setAmbient", // Channels are clamped to 0 to 16.
+		[ & ]( float r, float g, float b ) {
+			auto* pSceneManagerData = registry.TryGetContext<std::unique_ptr<SceneManagerData>>();
+			if ( !pSceneManagerData )
+			{
+				SCION_ERROR( "Scene manager data was not set correctly." );
+				return;
+			}
+
+			( *pSceneManagerData )->ambient = SceneAmbient::Clamp( glm::vec3{ r, g, b } );
 		} );
 }
 

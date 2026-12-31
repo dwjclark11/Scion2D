@@ -192,10 +192,8 @@ void TextBatchRenderer::GenerateBatches()
 		}
 	}
 
-	glBindBuffer( GL_ARRAY_BUFFER, GetVBO() );
-	glBufferData( GL_ARRAY_BUFFER, vertices.size() * sizeof( Vertex ), nullptr, GL_DYNAMIC_DRAW );
-	glBufferSubData( GL_ARRAY_BUFFER, 0, vertices.size() * sizeof( Vertex ), vertices.data() );
-	glBindBuffer( GL_ARRAY_BUFFER, 0 );
+	glNamedBufferData( GetVBO(), vertices.size() * sizeof( Vertex ), nullptr, GL_DYNAMIC_DRAW );
+	glNamedBufferSubData( GetVBO(), 0, vertices.size() * sizeof( Vertex ), vertices.data() );
 }
 
 TextBatchRenderer::TextBatchRenderer()
@@ -220,15 +218,14 @@ void TextBatchRenderer::Render()
 	EnableVAO();
 	for ( const auto& batch : m_Batches )
 	{
-		glActiveTexture( GL_TEXTURE0 );
-		glBindTexture( GL_TEXTURE_2D, batch->fontAtlasID );
+		glBindTextureUnit( 0, batch->fontAtlasID );
 		glDrawArrays( GL_TRIANGLES, batch->offset, batch->numVertices );
 	}
 	DisableVAO();
 }
 
-void TextBatchRenderer::AddText( const std::string& text, Font* font, const glm::vec2& position,
-								 int padding, float wrap, Color color, glm::mat4 model )
+void TextBatchRenderer::AddText( const std::string& text, Font* font, const glm::vec2& position, int padding,
+								 float wrap, Color color, glm::mat4 model )
 {
 	if ( !font )
 		return;

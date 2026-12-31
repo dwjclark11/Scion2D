@@ -2,6 +2,7 @@
 #include "Rendering/Essentials/Shader.h"
 #include "Rendering/Core/Camera2D.h"
 #include "Rendering/Buffers/Framebuffer.h"
+#include "Rendering/Buffers/UniformBufferManager.h"
 #include "Rendering/Core/ShapeBatchRenderer.h"
 #include "Rendering/Core/BatchRenderer.h"
 #include "Rendering/Core/TextBatchRenderer.h"
@@ -17,6 +18,10 @@ Renderer::Renderer()
 	, m_pShapeBatch{ std::make_unique<ShapeRenderer>() }
 	, m_pSpriteBatch{ std::make_unique<SpriteBatchRenderer>() }
 	, m_pTextBatch{ std::make_unique<TextBatchRenderer>() }
+	, m_pUniformBuffers{ std::make_unique<UniformBufferManager>() }
+	, m_ScreenVAO{ 0 }
+	, m_ScreenVBO{ 0 }
+	, m_ScreenEBO{ 0 }
 {
 }
 
@@ -121,11 +126,16 @@ void Renderer::DrawShapes( Shader& shader, Camera2D& camera )
 
 	// The shader has to be enabled before End, End can draw full windows
 	shader.Enable();
-	shader.SetUniformMat4( "uProjection", camera.GetCameraMatrix() );
+	m_pUniformBuffers->SetCamera( camera );
 
 	m_pShapeBatch->End();
 	m_pShapeBatch->Render();
 	shader.Disable();
+}
+
+void Renderer::SetCamera( const Camera2D& camera )
+{
+	m_pUniformBuffers->SetCamera( camera );
 }
 
 void Renderer::ClearPrimitives()
@@ -144,9 +154,8 @@ void Renderer::DrawAllText( Shader& shader, Camera2D& camera )
 	if ( m_Text.empty() )
 		return;
 
-	auto cam_mat = camera.GetCameraMatrix();
 	shader.Enable();
-	shader.SetUniformMat4( "uProjection", cam_mat );
+	m_pUniformBuffers->SetCamera( camera );
 
 	m_pTextBatch->Begin();
 

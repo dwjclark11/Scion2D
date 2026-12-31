@@ -264,6 +264,10 @@ void PackageGameDisplay::Draw()
 			m_pGameConfig->velocityIterations = coreGlobals.GetVelocityIterations();
 			m_pGameConfig->gravity = coreGlobals.GetGravity();
 
+			// Set Lighting data
+			m_pGameConfig->bLightingEnabled = coreGlobals.IsLightingEnabled();
+			m_pGameConfig->bNormalMapsEnabled = coreGlobals.AreNormalMapsEnabled();
+			m_pGameConfig->maxLights = coreGlobals.GetMaxLights();
 			m_pGameConfig->sGameName = pProjectInfo->GetProjectName();
 			m_pGameConfig->audioConfig = pProjectInfo->GetAudioConfig();
 

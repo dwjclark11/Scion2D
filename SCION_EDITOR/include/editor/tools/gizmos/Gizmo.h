@@ -42,6 +42,7 @@ class Gizmo : public AbstractTool
 	virtual void Draw( Scion::Rendering::Camera2D* pCamera ) = 0;
 
 	void SetSelectedEntity( entt::entity entity );
+	[[nodiscard]] entt::entity GetSelectedEntity() const { return m_SelectedEntity; }
 	void Hide();
 	void Show();
 

@@ -506,7 +506,38 @@ ProjectSettingsDisplay::SettingCategory ProjectSettingsDisplay::CreateGraphicsSe
 	return SettingCategory{ "Graphics",
 							{
 								{ "Resolution", [&]() { DrawResolutionSettings( coreGlobals ); } },
-							} };
+								{ "Lighting",
+								  [&]() {
+									  ImGui::SeparatorText("Lighting");
+
+									  bool bLightingEnabled{ coreGlobals.IsLightingEnabled() };
+									  ImGui::InlineLabel("Enable Lighting");
+									  ImGui::ItemToolTip("Turns on the light pass. Scenes are lit by their ambient light and light components.");
+									  if (ImGui::Checkbox("##enablelighting", &bLightingEnabled))
+									  {
+										  coreGlobals.SetLightingEnabled(bLightingEnabled);
+									  }
+
+									  int maxLights{ coreGlobals.GetMaxLights() };
+									  ImGui::InlineLabel("Max Lights");
+									  ImGui::ItemToolTip("Lights beyond this are dropped, farthest from the camera first.");
+									  if (ImGui::InputInt("##maxlights", &maxLights))
+									  {
+										  coreGlobals.SetMaxLights(maxLights);
+									  }
+
+									  ImGui::BeginDisabled(!coreGlobals.IsLightingEnabled());
+									  bool bNormalMapsEnabled{ coreGlobals.AreNormalMapsEnabled() };
+									  ImGui::InlineLabel("Normal Maps");
+									  ImGui::ItemToolTip("Textures named <name>_n are used as normal maps for lighting.");
+									  if (ImGui::Checkbox("##normalmaps", &bNormalMapsEnabled))
+									  {
+										  coreGlobals.SetNormalMapsEnabled(bNormalMapsEnabled);
+									  }
+									  ImGui::EndDisabled();
+								}
+							}
+	}};
 }
 
 ProjectSettingsDisplay::SettingCategory ProjectSettingsDisplay::CreateAudioSettings(
